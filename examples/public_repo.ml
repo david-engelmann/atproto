@@ -14,7 +14,9 @@ let () =
   let pds =
     match (Identity.resolve repo).pds with
     | Some url -> Identity.host_of_service_endpoint url
-    | None -> prerr_endline "no PDS in the DID document"; exit 1
+    | None ->
+        prerr_endline "no PDS in the DID document";
+        exit 1
   in
   Printf.printf "pds    %s\n" pds;
   let d = Repo.describe_repo_parsed ~host:pds ~repo () in
