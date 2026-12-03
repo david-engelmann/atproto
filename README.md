@@ -97,6 +97,7 @@ Browse APIs on the [odoc package page](https://david-engelmann.github.io/atproto
 | --- | --- |
 | opam package | https://opam.ocaml.org/packages/atproto/ |
 | API reference | https://david-engelmann.github.io/atproto/atproto/ (`dune build @doc` / `make doc`) |
+| Write-up (problem, mechanism, measured results) | [docs/WRITEUP.md](docs/WRITEUP.md) |
 | Release notes | [CHANGELOG.md](CHANGELOG.md) |
 | License | [LICENSE](LICENSE) |
 | Issues | https://github.com/david-engelmann/atproto/issues |

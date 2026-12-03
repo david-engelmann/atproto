@@ -42,14 +42,17 @@ Search needs a session: on 2026-12-03 an unauthenticated
 {1 Where to go next}
 
 {ul
-{- Resolve a handle or DID: {!Atproto.Identity}}
+{- Resolve a handle or DID: {!Atproto.Identity} and {!Atproto.Did_plc}}
+{- Read a public repo with no session: {!Atproto.Repo}, see
+   [examples/public_repo.ml]}
 {- App-password session: {!Atproto.Session} and {!Atproto.Auth}}
 {- Profiles and timelines: {!Atproto.Feed} and {!Atproto.Actor}}
 {- Write a post or follow: {!Atproto.Records} and {!Atproto.Repo}}
 {- Firehose / Jetstream: {!Atproto.Firehose} and {!Atproto.Jetstream}}
 {- Browser login: {!Atproto.Oauth}. You host [client-metadata.json].
    DPoP cannot be proxied.}
-{- Hosted chat or video: {!Atproto.Chat} and {!Atproto.Video}}}
+{- Hosted chat or video: {!Atproto.Chat} and {!Atproto.Video}}
+{- Design notes and measured results: [docs/WRITEUP.md] in the repository}}
 
 {1 Modules}
 
