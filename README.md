@@ -41,6 +41,28 @@ pds    https://morel.us-east.host.bsky.network
 
 The DID is stable. The PDS host depends on where the account lives today, so yours may differ on a later run.
 
+Two more public runs, `dune exec -- examples/did_document.exe` and `dune exec -- examples/public_repo.exe`, were captured on the same day:
+
+```text
+id        did:plc:oky5czdrnfjpqslsw2a5iclo
+alias     at://jay.bsky.team
+key       did:plc:oky5czdrnfjpqslsw2a5iclo#atproto (Multikey)
+service   #atproto_pds https://morel.us-east.host.bsky.network
+```
+
+```text
+pds    morel.us-east.host.bsky.network
+handle jay.bsky.team
+did    did:plc:oky5czdrnfjpqslsw2a5iclo
+handleIsCorrect true
+has app.bsky.actor.profile true
+profile records listed 1
+record at://did:plc:oky5czdrnfjpqslsw2a5iclo/app.bsky.actor.profile/self
+type   app.bsky.actor.profile
+```
+
+`public_repo` sends its repo calls to the account's PDS. On 2026-12-03 `describeRepo` and `listRecords` through the shared `bsky.social` host did not work for this client (see [docs/WRITEUP.md](docs/WRITEUP.md)).
+
 Search needs a session. On 2026-12-03 an unauthenticated `Feed.search_posts` call to `public.api.bsky.app` returned HTTP 403, so it is not part of the no-auth run above.
 
 ## Install
@@ -169,6 +191,8 @@ Examples under `examples/`. `dune build` typechecks them. None of them start a h
 | File | Demo |
 | --- | --- |
 | [`examples/quickstart.ml`](examples/quickstart.ml) | Public network: resolve a handle (entryway), then read its DID document for the handle and PDS; no `ATP_AUTH` |
+| [`examples/did_document.ml`](examples/did_document.ml) | Public network: read a `did:plc` document from the PLC directory and print the handle claim, signing key, and PDS |
+| [`examples/public_repo.ml`](examples/public_repo.ml) | Public network: resolve a handle to its PDS, then describe the repo, list a collection, and read one record with no session |
 | [`examples/offline.ml`](examples/offline.ml) | Typechecks the public API with no network |
 | [`examples/oauth_https_metadata.ml`](examples/oauth_https_metadata.ml) | HTTPS `client-metadata.json` + browser login (you still host the document) |
 | [`examples/client-metadata.json`](examples/client-metadata.json) | Sample public HTTPS OAuth client-metadata document (you still host it) |
