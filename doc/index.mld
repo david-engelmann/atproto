@@ -25,16 +25,19 @@ clone for an unreleased tip.
 
 {1 Quick start}
 
-These two calls need the public network, not [ATP_AUTH].
-[Identity.resolve_handle] talks to the entryway ([ATP_HOST],
-default [bsky.social]). [Feed.search_posts] talks to the public
-AppView ([public.api.bsky.app]). [ATP_PUBLIC] only gates {e tests},
-not this snippet.
+These calls need the public network, not [ATP_AUTH].
+[Identity.resolve_handle] asks the entryway ([ATP_HOST], default
+[bsky.social]) for a DID. [Identity.resolve] reads that DID document
+for the handle and the PDS. [ATP_PUBLIC] only gates {e tests}, not
+this snippet.
 
 {[
 let did = (Identity.resolve_handle "jay.bsky.team").did
-let posts = Feed.search_posts ~q:"atproto" ~limit:5 ()
+let r = Identity.resolve did
 ]}
+
+Search needs a session: on 2026-12-03 an unauthenticated
+[Feed.search_posts] call to [public.api.bsky.app] returned HTTP 403.
 
 {1 Where to go next}
 

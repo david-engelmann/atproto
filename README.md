@@ -14,19 +14,34 @@ This is a **client**. It does not host a PDS, chat service, video transcoder, Ta
 
 ## Quick start
 
-These two calls need the public network. They don't need `ATP_AUTH`. `Identity.resolve_handle` talks to the entryway (`ATP_HOST`, default `bsky.social`). `Feed.search_posts` talks to the public AppView (`public.api.bsky.app`). `ATP_PUBLIC` only gates live tests; you don't need it to run this snippet.
+This run needs the public network and no `ATP_AUTH`. `Identity.resolve_handle` asks the entryway (`ATP_HOST`, default `bsky.social`) for a DID. `Identity.resolve` then reads that DID document for the handle and the PDS. `ATP_PUBLIC` only gates live tests, so you don't need it here.
 
 ```shell
 opam update && opam install atproto
 ```
 
 ```ocaml
-(* public network: entryway resolve + AppView search; no ATP_AUTH *)
 let did = (Identity.resolve_handle "jay.bsky.team").did
-let posts = Feed.search_posts ~q:"atproto" ~limit:5 ()
+let r = Identity.resolve did
 ```
 
-`examples/quickstart.ml` is the same flow as an executable (`dune exec -- examples/quickstart.exe`).
+`examples/quickstart.ml` is this flow as an executable. From a clone with the dependencies installed:
+
+```shell
+dune exec -- examples/quickstart.exe
+```
+
+Output captured on Linux (OCaml 5.3.0) on 2026-12-03:
+
+```text
+jay.bsky.team -> did:plc:oky5czdrnfjpqslsw2a5iclo
+handle jay.bsky.team
+pds    https://morel.us-east.host.bsky.network
+```
+
+The DID is stable. The PDS host depends on where the account lives today, so yours may differ on a later run.
+
+Search needs a session. On 2026-12-03 an unauthenticated `Feed.search_posts` call to `public.api.bsky.app` returned HTTP 403, so it is not part of the no-auth run above.
 
 ## Install
 
@@ -95,6 +110,11 @@ Pushes to `main` deploy odoc with GitHub Actions Pages. Pull requests also uploa
 
 Functions are in [odoc](https://david-engelmann.github.io/atproto/atproto/). What shipped when is in the [CHANGELOG](CHANGELOG.md).
 
+## Related
+
+- [atproto.com](https://atproto.com) for the protocol specifications.
+- [bluesky-social/atproto](https://github.com/bluesky-social/atproto) for the reference TypeScript implementation and the lexicons pinned here.
+
 ## Environment
 
 Create a `.env` (see `sample.env`) when you need a session or a non-default host.
@@ -113,6 +133,12 @@ Session creation, repo writes, graph mutes, bookmarks, chat, ozone, and most fee
 Other live flags (unset in CI): `ATP_PUBLIC`, `ATP_CHAT`, `ATP_PHONE` / `ATP_PHONE_NUMBER`, `ATP_PUSH` / `ATP_PUSH_DID` / `ATP_PUSH_TOKEN` / `ATP_PUSH_APP_ID` / `ATP_PUSH_PLATFORM`, `ATP_SPACE` / `ATP_SPACE_HOST` (no default space host), `JETSTREAM_API_KEY` (alias `JETSTREAM_ARCHIVE_TOKEN`). Local TestNetwork: `ATP_LOCAL_PDS=1` or `ATP_HOST` on localhost selects those tests; `ATP_REQUIRE_LOCAL_PDS=1` makes a down stack fail instead of skip.
 
 ## Client only
+
+| In this library | Not in this library |
+| --- | --- |
+| XRPC client, identity, repo, sync, firehose, OAuth/DPoP, lexicon codegen | A PDS, relay, or AppView |
+| Clients for hosted chat, video, contacts, and Jetstream | The chat service, a video transcoder, an SMS gateway, push delivery |
+| Indexer toolkit (`Repo_sync`) | A hosted Tap |
 
 Clients for Bluesky-hosted chat, video, contacts, push, and Jetstream. This repo does not run those services. Browse the modules on [odoc](https://david-engelmann.github.io/atproto/atproto/). Offline examples are under `examples/`.
 
@@ -142,7 +168,7 @@ Examples under `examples/`. `dune build` typechecks them. None of them start a h
 
 | File | Demo |
 | --- | --- |
-| [`examples/quickstart.ml`](examples/quickstart.ml) | Public network: resolve a handle (entryway) and search posts (AppView); no `ATP_AUTH` |
+| [`examples/quickstart.ml`](examples/quickstart.ml) | Public network: resolve a handle (entryway), then read its DID document for the handle and PDS; no `ATP_AUTH` |
 | [`examples/offline.ml`](examples/offline.ml) | Typechecks the public API with no network |
 | [`examples/oauth_https_metadata.ml`](examples/oauth_https_metadata.ml) | HTTPS `client-metadata.json` + browser login (you still host the document) |
 | [`examples/client-metadata.json`](examples/client-metadata.json) | Sample public HTTPS OAuth client-metadata document (you still host it) |
