@@ -1409,7 +1409,7 @@ let () =
   assert (Http_method.to_string Http_method.Get = "GET");
   assert (Hash.sha256_hex "abc" <> "");
   (* experimental proposal-0016 LtHash / space URI / signed commit /
-     credential / Space XRPC bodies / local oplog apply — not a
+     credential / Space XRPC bodies / local oplog apply, not a
      spaces product API *)
   assert (Lt_hash.is_empty (Lt_hash.empty ()));
   assert (
