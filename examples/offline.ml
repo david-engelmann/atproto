@@ -55,7 +55,7 @@ open Atproto.Dag_cbor
 let () =
   (* TID used as record keys and commit revs *)
   assert (Tid.is_valid "3jzfcijpj2z2a");
-  (* MST layer for a repo key — official vector *)
+  (* MST layer for a repo key, official vector *)
   assert (Mst.layer_for_key "blue" = 1);
   (* OAuth client metadata (app still hosts the HTTPS document) *)
   let meta =
@@ -300,7 +300,7 @@ let () =
   ignore Ozone.query_events_service;
   ignore Ozone.get_config_service;
   ignore Oauth.xrpc_post_dpop;
-  (* Video byte-upload pipeline — URL, service-auth audience, embed JSON *)
+  (* Video byte-upload pipeline: URL, service-auth audience, embed JSON *)
   let url =
     Video.upload_video_url ~did:"did:plc:abc123xyz0001112223333"
       ~name:"clip.mp4" ()
@@ -1409,7 +1409,7 @@ let () =
   assert (Http_method.to_string Http_method.Get = "GET");
   assert (Hash.sha256_hex "abc" <> "");
   (* experimental proposal-0016 LtHash / space URI / signed commit /
-     credential / Space XRPC bodies / local oplog apply — not a
+     credential / Space XRPC bodies / local oplog apply, not a
      spaces product API *)
   assert (Lt_hash.is_empty (Lt_hash.empty ()));
   assert (
