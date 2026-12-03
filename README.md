@@ -21,7 +21,7 @@ opam update && opam install atproto
 ```
 
 ```ocaml
-(* public network — entryway resolve + AppView search; no ATP_AUTH *)
+(* public network: entryway resolve + AppView search; no ATP_AUTH *)
 let did = (Identity.resolve_handle "jay.bsky.team").did
 let posts = Feed.search_posts ~q:"atproto" ~limit:5 ()
 ```
@@ -31,7 +31,7 @@ let posts = Feed.search_posts ~q:"atproto" ~limit:5 ()
 ## Install
 
 The published package is [atproto on opam](https://opam.ocaml.org/packages/atproto/).
-Requires OCaml **>= 4.14.1 and < 5.4** (CI: **4.14.1** and **5.3.0**). Jane Street `core` / `async` / `ppx_jane` / `zstandard` are **>= v0.16.0 and < v0.18~** (v0.16 on 4.14, v0.17 on 5.1–5.3). Public Jane Street v0.17 does not support OCaml 5.4+; 5.0 is untested. Jetstream dict-zstd needs system **libzstd** (Debian/Ubuntu `libzstd-dev`, macOS Homebrew `zstd`) before `opam install`. The Jane Street `zstandard` package is Linux-only (x86_64 / arm64).
+Requires OCaml **>= 4.14.1 and < 5.4** (CI: **4.14.1** and **5.3.0**). Jane Street `core` / `async` / `ppx_jane` / `zstandard` are **>= v0.16.0 and < v0.18~** (v0.16 on 4.14, v0.17 on 5.1 to 5.3). Public Jane Street v0.17 does not support OCaml 5.4+; 5.0 is untested. Jetstream dict-zstd needs system **libzstd** (Debian/Ubuntu `libzstd-dev`, macOS Homebrew `zstd`) before `opam install`. The Jane Street `zstandard` package is Linux-only (x86_64 / arm64).
 
 From a local clone, or an unreleased tip:
 
@@ -101,7 +101,7 @@ Create a `.env` (see `sample.env`) when you need a session or a non-default host
 
 | Variable | Purpose |
 | --- | --- |
-| `ATP_AUTH` | `EmailAddress:AppPassword` — use an [App Password](https://bsky.app/settings/app-passwords) |
+| `ATP_AUTH` | `EmailAddress:AppPassword`, use an [App Password](https://bsky.app/settings/app-passwords) |
 | `ATP_HOST` | PDS / entryway host **without** a scheme (`bsky.social`; `localhost:2583` locally) |
 | `ATP_SCHEME` | `https` (default) or `http` for a local stack without TLS |
 | `ATP_PUBLIC` | Set `1` / `true` / `yes` / `on` to run unauthenticated public-network tests. Leave unset so `with-test` stays offline. |
