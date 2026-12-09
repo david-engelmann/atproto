@@ -57,9 +57,20 @@ let test_rejects_bad_syntax _ =
     bad
 
 let test_now_is_valid _ =
-  Random.init 7;
   let tid = Tid.now ~clock_id:1 () in
-  OUnit2.assert_bool tid (Tid.is_valid tid)
+  OUnit2.assert_bool tid (Tid.is_valid tid);
+  OUnit2.assert_equal ~printer:string_of_int 1 (Tid.clock_id tid)
+
+let test_now_is_monotonic _ =
+  let tids = List.init 2000 (fun _ -> Tid.now ()) in
+  let rec increasing = function
+    | a :: (b :: _ as rest) -> String.compare a b < 0 && increasing rest
+    | _ -> true
+  in
+  OUnit2.assert_bool "strictly increasing" (increasing tids);
+  let clocks = List.sort_uniq compare (List.map Tid.clock_id tids) in
+  OUnit2.assert_equal ~printer:string_of_int 1 (List.length clocks);
+  OUnit2.assert_bool "clock id < 32" (List.hd clocks < 32)
 
 let test_future_rev _ =
   OUnit2.assert_bool "past TID is not future"
@@ -82,6 +93,7 @@ let suite =
          "test_sorts_with_time" >:: test_sorts_with_time;
          "test_rejects_bad_syntax" >:: test_rejects_bad_syntax;
          "test_now_is_valid" >:: test_now_is_valid;
+         "test_now_is_monotonic" >:: test_now_is_monotonic;
          "test_future_rev" >:: test_future_rev;
        ]
 

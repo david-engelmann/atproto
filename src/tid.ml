@@ -87,10 +87,29 @@ module Tid = struct
     let clk = Int64.logand (Int64.of_int clock_id) 0x3FFL in
     of_int64 (Int64.logor (Int64.shift_left ts 10) clk)
 
-  (** TID for the current wall-clock time. [clock_id] defaults to a
-      random 10-bit value. *)
-  let now ?(clock_id = Random.int 1024) () : string =
-    let us = Int64.of_float (Unix.gettimeofday () *. 1_000_000.) in
+  let ensure_rng = lazy (Mirage_crypto_rng_unix.use_default ())
+
+  (* One random clock id per process, as upstream [TID.next]. *)
+  let process_clock_id =
+    lazy
+      (Lazy.force ensure_rng;
+       Char.code (Mirage_crypto_rng.generate 1).[0] land 0x1F)
+
+  let last_us = ref 0L
+
+  (** TID for the current wall-clock time, strictly greater than the
+      previous [now] in this process (a later microsecond when the clock
+      has not moved), so successive calls never collide. [clock_id]
+      defaults to a random value chosen once per process. *)
+  let now ?clock_id () : string =
+    let clock_id =
+      match clock_id with Some c -> c | None -> Lazy.force process_clock_id
+    in
+    let wall = Int64.of_float (Unix.gettimeofday () *. 1_000_000.) in
+    let us =
+      if Int64.compare wall !last_us > 0 then wall else Int64.succ !last_us
+    in
+    last_us := us;
     create ~clock_id us
 
   (* Sync spec: reject commit revs corresponding to a future timestamp

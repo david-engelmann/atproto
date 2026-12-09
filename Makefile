@@ -71,4 +71,22 @@ test-pds-run test-atproto-run:
 	dune exec -- test/test_local_ozone.exe; \
 	dune exec -- test/test_local_oauth.exe
 
+# Spaces interop (test/test_space_live.ml) against the official PDS as
+# space host: @atproto/dev-env's multi-PDS network (Node only, no Docker
+# services). SPACE_ENV_DOCKER=1 runs that network in a node:24 container.
+spaces-up:
+	./scripts/local-spaces.sh up
+
+spaces-down:
+	./scripts/local-spaces.sh down
+
+test-spaces: spaces-up test-spaces-run
+
+test-spaces-run:
+	@set -e; \
+	set -a; . docker/space-env/generated.env; set +a; \
+	export ATP_REQUIRE_SPACE_LOCAL=1; \
+	dune exec -- test/test_space_live.exe
+
+.PHONY: spaces-up spaces-down test-spaces test-spaces-run
 .PHONY: default install uninstall reinstall lint clean test test-public lexicon-coverage doc pds-up pds-down pds-account pds-logs atproto-up atproto-down atproto-account atproto-logs test-pds test-atproto test-pds-run test-atproto-run

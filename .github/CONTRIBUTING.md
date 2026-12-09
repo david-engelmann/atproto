@@ -59,7 +59,7 @@ branch is deleted. Docs-only diffs (`CHANGELOG` / `README` / `doc/**` /
 `dependabot.yml`) merge after `lint-fmt` and `lint-doc` succeed.
 `.github/scripts/**`, workflow YAML, and other `.github` files wait for
 full TestSuite. Other PRs wait for TestSuite `build`, `local-pds`,
-and `lint-*`. Forks, drafts, and failing checks are never merged.
+`local-spaces`, and `lint-*`. Forks, drafts, and failing checks are never merged.
 `lexicon-pin` drift does not block merge-when-green; pin bumps are
 separate PRs.
 Stacked PRs that are only behind `main` get an update-branch after a
@@ -71,7 +71,8 @@ require a review for this automation.
 ## Local TestNetwork
 
 `make test-pds` starts official
-[`@atproto/dev-env@0.6.4`](https://www.npmjs.com/package/@atproto/dev-env):
+[`@atproto/dev-env`](https://www.npmjs.com/package/@atproto/dev-env)
+(the version pinned in `docker/dev-env/package.json`):
 PLC (`:2582`), PDS (`:2583`), AppView (`:2584`), Ozone (`:2587`).
 Chat, video, Tap, SMS, and push are not in that stack — do not stub
 them.
@@ -106,6 +107,34 @@ service-auth) lives in `test/test_local_oauth.ml`. Do not invent a
 CSRF token. Authenticated AppView / Ozone reject a DPoP access token
 and a `createSession` `at+jwt` — mint service-auth instead. DPoP
 cannot be proxied.
+
+## Spaces interop
+
+`make test-spaces` runs `test/test_space_live.ml` against the official
+TypeScript PDS as space host (atproto#6031): `scripts/local-spaces.sh`
+starts `@atproto/dev-env`'s multi-PDS network (pinned in
+`docker/space-env/package.json`): PLC (`:2582`), pds1 (`:2583`, with
+`alice.test` / `carol.test`), pds2 (`bob.test2`), and a lexicon
+authority that publishes the `com.example.group` space type. It needs
+Node `^22.22.3` or `>= 24.11`, and no Postgres or Redis.
+
+```shell
+make test-spaces
+
+# or step by step
+./scripts/local-spaces.sh up
+eval "$(./scripts/local-spaces.sh env)"
+dune exec -- test/test_space_live.exe
+./scripts/local-spaces.sh down
+```
+
+Without a suitable Node, `SPACE_ENV_DOCKER=1 ./scripts/local-spaces.sh
+up` runs the network in a `node:24` container named
+`atproto-space-env`; run the tests in a container that shares its
+network (`docker run --network container:atproto-space-env ...`) so
+`localhost` matches the DID documents. The tests skip unless
+`ATP_SPACE_LOCAL=1`; `ATP_REQUIRE_SPACE_LOCAL=1` (set by `env` and CI)
+makes an unreachable network fail.
 
 CI installs Ubuntu `libzstd-dev` before every OCaml job; install
 that or Homebrew `zstd` before the commands below.

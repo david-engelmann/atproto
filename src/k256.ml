@@ -156,30 +156,54 @@ module K256 = struct
       prefix ^ be_of_z q.x
     else "\x04" ^ be_of_z q.x ^ be_of_z q.y
 
+  let ensure_rng = lazy (Mirage_crypto_rng_unix.use_default ())
+
+  (* Keys come from the system CSPRNG, never from [Random]. *)
   let random_scalar () =
+    Lazy.force ensure_rng;
     let rec loop () =
-      let buf = Bytes.create 32 in
-      for i = 0 to 31 do
-        Bytes.set buf i (Char.chr (Random.int 256))
-      done;
-      let k = z_of_be (Bytes.to_string buf) in
+      let k = z_of_be (Mirage_crypto_rng.generate 32) in
       if in_scalar k then k else loop ()
     in
     loop ()
 
   (** Fresh secp256k1 key pair. *)
   let generate () : priv * pub =
-    Random.self_init ();
     let priv = { d = random_scalar () } in
     (priv, pub_of_priv priv)
 
-  (** ECDSA sign [digest] (32 bytes) as IEEE P1363 [r, s] (low-S). *)
+  let hmac ~key data = Digestif.SHA256.(to_raw_string (hmac_string ~key data))
+
+  (* RFC 6979 section 3.2 (HMAC-SHA256): the nonce candidates for [key]
+     and [digest], as [@noble/secp256k1] signs. *)
+  let rfc6979_nonces ~(key : priv) (digest : string) =
+    let x = be_of_z key.d and h1 = be_of_z (z_of_be digest %: n) in
+    let v = String.make 32 '\x01' and k = String.make 32 '\x00' in
+    let k = hmac ~key:k (v ^ "\x00" ^ x ^ h1) in
+    let v = hmac ~key:k v in
+    let k = hmac ~key:k (v ^ "\x01" ^ x ^ h1) in
+    let v = hmac ~key:k v in
+    let state = ref (k, v) in
+    fun () ->
+      let rec next () =
+        let k, v = !state in
+        let v = hmac ~key:k v in
+        let candidate = z_of_be v in
+        let k' = hmac ~key:k (v ^ "\x00") in
+        state := (k', hmac ~key:k' v);
+        if in_scalar candidate then candidate else next ()
+      in
+      next ()
+
+  (** ECDSA sign [digest] (32 bytes) as IEEE P1363 [r, s] (low-S), with
+      deterministic RFC 6979 nonces. *)
   let sign ~(key : priv) (digest : string) : string * string =
     if String.length digest <> 32 then
       failwith "K256.sign: digest must be 32 bytes";
     let z = z_of_be digest %: n in
+    let nonce = rfc6979_nonces ~key digest in
     let rec attempt () =
-      let k = random_scalar () in
+      let k = nonce () in
       match mul k (Pt g) with
       | Inf -> attempt ()
       | Pt r_pt ->
@@ -192,7 +216,6 @@ module K256 = struct
               let s = if Z.gt s n_half then Z.(n - s) else s in
               (be_of_z r, be_of_z s)
     in
-    Random.self_init ();
     attempt ()
 
   (** Verify IEEE P1363 [r, s] over 32-byte [digest]. *)

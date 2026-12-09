@@ -1,458 +1,328 @@
 open OUnit2
 open Atproto.Space_sync
 open Atproto.Space_commit
-open Atproto.Space_xrpc
+open Atproto.Space_mac
+open Atproto.Star
 open Atproto.Lt_hash
 open Atproto.Cid
-open Atproto.Car
 open Atproto.Dag_cbor
-open Atproto.Hash
-open Atproto.Did_key
 
-(* Official fixtures from bluesky-social/atproto#5187
-   packages/space/tests/sync.test.ts *)
-let official_space = "at://did:example:space/space/app.bsky.group/test"
-let official_author = "did:example:alice"
-let official_rev = "3kbcq3p7ad400"
+let space = "at:space/did:example:space/app.bsky.group/test"
+let repo = "did:example:alice"
 
-let official_ctx : Space_commit.ctx =
-  { space = official_space; author = official_author; rev = official_rev }
+let post text =
+  Dag_cbor.Map
+    [
+      ("$type", Dag_cbor.Text "app.bsky.feed.post"); ("text", Dag_cbor.Text text);
+    ]
 
-let empty_hash_hex =
-  "e5a00aa9991ac8a5ee3109844d84a55583bd20572ad3ffcd42792f3c36b183ad"
-
-let rfc6979_p256_priv =
-  Hash.hex_decode
-    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"
-
-let p256_pair () =
-  match Mirage_crypto_ec.P256.Dsa.priv_of_octets rfc6979_p256_priv with
-  | Error _ -> failwith "could not load RFC 6979 P-256 private key"
-  | Ok priv -> (priv, Mirage_crypto_ec.P256.Dsa.pub_of_priv priv)
-
-let p256_did_key pub =
-  Did_key.to_string
-    (Did_key.of_p256_octets
-       (Mirage_crypto_ec.P256.Dsa.pub_to_octets ~compress:true pub))
-
-let hex = Hash.hex_encode
-
-let records () =
+let records =
   [
-    Space_sync.record_of_json ~collection:"app.bsky.feed.post"
-      ~rkey:"3kbcq3p7ad401"
-      ~value:(`Assoc [ ("text", `String "hello") ]);
-    Space_sync.record_of_json ~collection:"app.bsky.feed.post"
-      ~rkey:"3kbcq3p7ad402"
-      ~value:(`Assoc [ ("text", `String "world") ]);
-    Space_sync.record_of_json ~collection:"app.bsky.feed.like"
-      ~rkey:"3kbcq3p7ad403"
-      ~value:(`Assoc [ ("subject", `String "at://x") ]);
+    ("app.bsky.feed.post", "3kbcq3p7ad42b", post "a");
+    ("app.bsky.feed.post", "3kbcq3p7ad42c", post "b");
   ]
 
-let entry_of_record (r : Space_sync.record_block) : Space_sync.index_entry =
+let serialized =
+  List.map
+    (fun (c, k, v) -> (c, k, fst (Space_sync.serialize_record v)))
+    records
+
+let commit_for ?(rev = "3kbcq3p7ad42d") recs =
+  Space_commit.make ~space ~repo ~rev
+    (Space_commit.of_records
+       (List.map
+          (fun (c, k, v) -> (c, k, snd (Space_sync.serialize_record v)))
+          recs))
+
+let raises_verification f =
+  match f () with
+  | _ -> false
+  | exception Space_sync.Verification_error _ -> true
+
+let test_repo_roundtrip _ =
+  let commit = commit_for records in
+  let star = Space_sync.write_repo commit serialized in
+  let got_commit, got = Space_sync.read_repo star in
+  assert_equal commit got_commit;
+  assert_equal
+    [ "3kbcq3p7ad42b"; "3kbcq3p7ad42c" ]
+    (List.map (fun (r : Space_sync.record) -> r.rkey) got);
+  let meta = (Star.read star).meta in
+  (match meta with
+  | Dag_cbor.Map fs ->
+      assert_equal (Some (Dag_cbor.Text "atproto-space-repo"))
+        (List.assoc_opt "$type" fs)
+  | _ -> assert_failure "meta");
+  let h = Space_sync.head_of_records ~rev:commit.rev got in
+  assert_bool "head matches"
+    (Space_commit.matches (Lt_hash.of_state h.state) commit)
+
+let test_repo_rejects _ =
+  let commit = commit_for records in
+  (* a record missing from the archive *)
+  assert_bool "incomplete"
+    (raises_verification (fun () ->
+         Space_sync.read_repo
+           (Space_sync.write_repo commit [ List.hd serialized ])));
+  (* writer refuses out-of-order records *)
+  assert_bool "out of order write"
+    (raises_verification (fun () ->
+         Space_sync.write_repo commit (List.rev serialized)));
+  (* reader refuses out-of-order records *)
+  let unordered =
+    Star.write
+      ~meta:(Space_commit.to_cbor ~type_:"atproto-space-repo" commit)
+      (List.rev_map
+         (fun (c, k, b) -> { Star.key = c ^ "/" ^ k; value = b })
+         serialized)
+  in
+  assert_bool "out of order read"
+    (raises_verification (fun () -> Space_sync.read_repo unordered));
+  let wrong_type =
+    Star.write
+      ~meta:(Space_commit.to_cbor ~type_:"other" commit)
+      (List.map
+         (fun (c, k, b) -> { Star.key = c ^ "/" ^ k; value = b })
+         serialized)
+  in
+  assert_bool "wrong $type"
+    (raises_verification (fun () -> Space_sync.read_repo wrong_type));
+  let _, _, first_bytes = List.hd serialized in
+  let bad_path =
+    Star.write
+      ~meta:(Space_commit.to_cbor ~type_:"atproto-space-repo" commit)
+      [ { Star.key = "nope"; value = first_bytes } ]
+  in
+  assert_bool "bad path"
+    (raises_verification (fun () -> Space_sync.read_repo bad_path));
+  assert_bool "garbage"
+    (raises_verification (fun () -> Space_sync.read_repo "nope"))
+
+let test_verify_repo _ =
+  let commit = commit_for records in
+  let star = Space_sync.write_repo commit serialized in
+  let author = Space_mac.kem_keypair_generate () in
+  let enc = Space_mac.encapsulate (Space_mac.kem_key_did author) in
+  let request =
+    Option.get
+      (Space_mac.parse_request Commit
+         (Some (Space_mac.format_request Commit ~key_share:enc.key_share)))
+  in
+  let headers =
+    Space_mac.create_commit_headers commit request
+      ~shared_secret:(Space_mac.decapsulate author ~key_share:enc.key_share)
+  in
+  let _, got = Space_sync.verify_repo ~space ~repo enc headers star in
+  assert_equal 2 (List.length got);
+  assert_bool "other repo"
+    (raises_verification (fun () ->
+         Space_sync.verify_repo ~space ~repo:"did:example:bob" enc headers star));
+  assert_raises (Space_mac.Mac_error "MAC does not match") (fun () ->
+      Space_sync.verify_repo ~space ~repo
+        { enc with shared_secret = String.make 32 'x' }
+        headers star);
+  (* the commit is checked before any record (consumer.test.ts "verifies
+     the commit before reading records") *)
+  let broken =
+    Star.write
+      ~meta:(Space_commit.to_cbor ~type_:"atproto-space-repo" commit)
+      [ { Star.key = "app.bsky.feed.post/3kbcq3p7ad42b"; value = "\xff" } ]
+  in
+  assert_raises (Space_mac.Mac_error "MAC does not match") (fun () ->
+      Space_sync.verify_repo ~space ~repo
+        { enc with shared_secret = String.make 32 'x' }
+        headers broken)
+
+(* Hostile lengths and nesting fail as verification errors, never
+   [Invalid_argument] or a stack overflow. *)
+let test_hostile_archives _ =
+  let commit = commit_for records in
+  let with_value value =
+    Star.write
+      ~meta:(Space_commit.to_cbor ~type_:"atproto-space-repo" commit)
+      [ { Star.key = "app.bsky.feed.post/3kbcq3p7ad42b"; value } ]
+  in
+  List.iter
+    (fun (msg, value) ->
+      assert_bool msg
+        (raises_verification (fun () -> Space_sync.read_repo (with_value value))))
+    [
+      ("8-byte length", "\x7b\x3f\xff\xff\xff\xff\xff\xff\xff");
+      ("text past the end", "\x7a\x7f\xff\xff\xff");
+      ("deep nesting", String.make 100_000 '\x81' ^ "\x00");
+    ];
+  (* a STAR frame length near max_int *)
+  assert_raises (Star.Parse_error "unexpected end of archive") (fun () ->
+      Star.read (Star.magic ^ Star.encode_varint max_int ^ "x"));
+  assert_bool "frame length"
+    (raises_verification (fun () ->
+         Space_sync.read_repo (Star.magic ^ Star.encode_varint max_int ^ "x")));
+  (* an importing host rejects non-canonical records *)
+  assert_bool "non-canonical record"
+    (raises_verification (fun () ->
+         Space_sync.write_repo commit
+           [ ("app.bsky.feed.post", "3kbcq3p7ad42b", "\xa1\x61\x61\x18\x01") ]))
+
+let cid_of v = snd (Space_sync.serialize_record v)
+
+let op ?cid ?prev ?value rev rkey =
   {
-    Space_sync.collection = r.Space_sync.collection;
-    rkey = r.Space_sync.rkey;
-    cid = r.Space_sync.cid;
+    Space_sync.op_rev = rev;
+    op_collection = "app.bsky.feed.post";
+    op_rkey = rkey;
+    op_cid = cid;
+    op_prev = prev;
+    op_value = value;
   }
 
-let sign_records recs =
-  let priv, pub = p256_pair () in
-  let state =
-    Space_sync.fold_index (Lt_hash.empty ()) (List.map entry_of_record recs)
+let test_apply_ops _ =
+  let head =
+    {
+      Space_sync.rev = "3kbcq3p7ad42b";
+      state =
+        Lt_hash.state
+          (Space_commit.of_records
+             [ ("app.bsky.feed.post", "3kbcq3p7ad42b", cid_of (post "a")) ]);
+    }
   in
-  let commit =
-    Space_commit.of_lt_hash ~ctx:official_ctx ~sign:(`P256 priv) state ()
+  let known = Hashtbl.create 4 in
+  Hashtbl.replace known "3kbcq3p7ad42b" (cid_of (post "a"));
+  let lookup _ rkey = Hashtbl.find_opt known rkey in
+  let final =
+    [
+      ("app.bsky.feed.post", "3kbcq3p7ad42b", post "a2");
+      ("app.bsky.feed.post", "3kbcq3p7ad42c", post "b");
+    ]
   in
-  (commit, p256_did_key pub)
-
-let car_for recs =
-  let commit, key = sign_records recs in
-  (Space_sync.encode ~commit ~records:recs (), commit, key)
-
-let apply_ok ?expect_values car key =
-  Space_sync.apply ?expect_values ~keys:[ key ] ~space:official_space
-    ~author:official_author car
-
-let contains hay needle =
-  let n = String.length needle in
-  let rec find i =
-    if i + n > String.length hay then false
-    else if String.sub hay i n = needle then true
-    else find (i + 1)
+  let commit = commit_for ~rev:"3kbcq3p7ad42f" final in
+  let ops =
+    [
+      op "3kbcq3p7ad42c" "3kbcq3p7ad42c"
+        ~cid:(cid_of (post "b"))
+        ~value:(Dag_cbor.to_yojson (post "b"));
+      op "3kbcq3p7ad42d" "3kbcq3p7ad42b"
+        ~cid:(cid_of (post "a2"))
+        ~prev:(cid_of (post "a"));
+      op "3kbcq3p7ad42e" "3kbcq3p7ad42j" ~cid:(cid_of (post "tmp"));
+      op "3kbcq3p7ad42f" "3kbcq3p7ad42j" ~prev:(cid_of (post "tmp"));
+    ]
   in
-  find 0
+  let result = Space_sync.apply_ops ~head ~lookup ~commit ops in
+  assert_equal ~printer:(fun x -> x) "3kbcq3p7ad42f" result.head.rev;
+  assert_bool "state matches"
+    (Space_commit.matches (Lt_hash.of_state result.head.state) commit);
+  (* create-then-delete is dropped *)
+  assert_equal
+    [ "3kbcq3p7ad42c"; "3kbcq3p7ad42b" ]
+    (List.map (fun (c : Space_sync.change) -> c.rkey) result.changes);
+  let updated = List.nth result.changes 1 in
+  assert_bool "prev kept" (updated.prev = Some (cid_of (post "a")));
+  assert_bool "value omitted" (updated.record = None);
+  (* divergence *)
+  assert_raises
+    (Space_sync.Repo_gap "diverged at app.bsky.feed.post/3kbcq3p7ad42b")
+    (fun () -> Space_sync.apply_ops ~head ~lookup:(fun _ _ -> None) ~commit ops);
+  assert_raises (Space_sync.Repo_gap "operations are out of order") (fun () ->
+      Space_sync.apply_ops ~head ~lookup ~commit
+        [ List.nth ops 1; List.nth ops 0 ]);
+  assert_raises (Space_sync.Repo_gap "diverged from its commit") (fun () ->
+      Space_sync.apply_ops ~head ~lookup ~commit [ List.hd ops ]);
+  assert_bool "value mismatch"
+    (raises_verification (fun () ->
+         Space_sync.apply_ops ~head ~lookup ~commit
+           [
+             op "3kbcq3p7ad42c" "3kbcq3p7ad42c"
+               ~cid:(cid_of (post "b"))
+               ~value:(Dag_cbor.to_yojson (post "c"));
+           ]))
 
-let raises_invalid needle f =
-  match f () with
-  | exception Space_sync.Invalid msg ->
-      OUnit2.assert_bool
-        (Printf.sprintf "expected %S in %S" needle msg)
-        (contains msg needle)
-  | _ -> OUnit2.assert_failure ("expected Invalid containing " ^ needle)
-
-let test_path_and_index_order _ =
-  OUnit2.assert_equal
-    ~printer:(fun x -> x)
-    "app.bsky.feed.post/3kbcq3p7ad401"
-    (Space_sync.path ~collection:"app.bsky.feed.post" ~rkey:"3kbcq3p7ad401");
-  OUnit2.assert_equal
-    ("app.bsky.feed.post", "3kbcq3p7ad401")
-    (Space_sync.parse_path "app.bsky.feed.post/3kbcq3p7ad401");
-  let like = "app.bsky.feed.like/3kbcq3p7ad403" in
-  let post1 = "app.bsky.feed.post/3kbcq3p7ad401" in
-  let post2 = "app.bsky.feed.post/3kbcq3p7ad402" in
-  OUnit2.assert_bool "like before post"
-    (Space_sync.compare_index_key like post1 < 0);
-  OUnit2.assert_bool "401 before 402"
-    (Space_sync.compare_index_key post1 post2 < 0);
-  (* shorter key first (canonical DAG-CBOR) *)
-  OUnit2.assert_bool "short first"
-    (Space_sync.compare_index_key "a/b" "aa/bb" < 0)
-
-let test_apply_ops_create_update_delete _ =
-  let recs = records () in
-  let a = List.nth recs 0 in
-  let b = List.nth recs 1 in
-  let creates =
-    List.map
-      (fun (r : Space_sync.record_block) ->
-        Space_sync.op ~collection:r.Space_sync.collection
-          ~rkey:r.Space_sync.rkey
-          ~cid:(Cid.to_string r.Space_sync.cid)
-          ())
-      recs
+let test_parse_op_entry _ =
+  let cid = Cid.to_string (cid_of (post "b")) in
+  let e =
+    Space_sync.parse_op_entry
+      (`Assoc
+        [
+          ("rev", `String "3kbcq3p7ad42c");
+          ("collection", `String "app.bsky.feed.post");
+          ("rkey", `String "x");
+          ("cid", `String cid);
+          ("prev", `Null);
+        ])
   in
-  let from_ops = Space_sync.apply_ops (Lt_hash.empty ()) creates in
-  let from_index =
-    Space_sync.fold_index (Lt_hash.empty ()) (List.map entry_of_record recs)
+  assert_bool "cid" (e.op_cid <> None && e.op_prev = None && e.op_value = None)
+
+let test_space_meta _ =
+  let archive =
+    {
+      Space_sync.space;
+      policy =
+        Dag_cbor.Map
+          [ ("$type", Dag_cbor.Text "com.atproto.memberspace.policy") ];
+      policy_state =
+        [
+          ( "com.atproto.memberspace.member/did:example:bob",
+            Dag_cbor.Map
+              [ ("read", Dag_cbor.Bool true); ("write", Dag_cbor.Bool false) ]
+          );
+          ( "com.atproto.memberspace.member/did:example:alice",
+            Dag_cbor.Map
+              [ ("read", Dag_cbor.Bool true); ("write", Dag_cbor.Bool true) ] );
+        ];
+      writers =
+        [
+          {
+            Space_sync.did = "did:example:alice";
+            repo_rev = "3kbcq3p7ad42b";
+            data = String.make 32 'd';
+            space_rev = "3kbcq3p7ad42c";
+          };
+        ];
+    }
   in
-  OUnit2.assert_bool "ops match index fold" (Lt_hash.equal from_ops from_index);
-  let local =
-    Space_sync.apply_ops
-      (Space_sync.fold_index (Lt_hash.empty ())
-         [
-           {
-             Space_sync.collection = a.Space_sync.collection;
-             rkey = a.Space_sync.rkey;
-             cid = a.Space_sync.cid;
-           };
-         ])
+  let star = Space_sync.write_space_meta archive in
+  let got = Space_sync.read_space_meta star in
+  assert_equal space got.space;
+  assert_equal archive.policy got.policy;
+  (* policy state is written in key order *)
+  assert_equal
+    [
+      "com.atproto.memberspace.member/did:example:alice";
+      "com.atproto.memberspace.member/did:example:bob";
+    ]
+    (List.map fst got.policy_state);
+  assert_equal archive.writers got.writers;
+  let meta =
+    Dag_cbor.Map
       [
-        Space_sync.op ~collection:a.Space_sync.collection
-          ~rkey:a.Space_sync.rkey
-          ~cid:(Cid.to_string b.Space_sync.cid)
-          ~prev:(Cid.to_string a.Space_sync.cid)
-          ();
-        Space_sync.op ~collection:a.Space_sync.collection
-          ~rkey:a.Space_sync.rkey
-          ~prev:(Cid.to_string b.Space_sync.cid)
-          ();
+        ("$type", Dag_cbor.Text "atproto-space-meta");
+        ("ver", Dag_cbor.Int 1);
+        ("space", Dag_cbor.Text space);
       ]
   in
-  OUnit2.assert_bool "delete empties" (Lt_hash.is_empty local);
-  OUnit2.assert_equal
-    ~printer:(fun x -> x)
-    empty_hash_hex
-    (hex (Lt_hash.hash local))
-
-let test_catch_up_and_diverge _ =
-  let recs = records () in
-  let commit, _ = sign_records recs in
-  let ops =
-    List.map
-      (fun (r : Space_sync.record_block) ->
-        Space_sync.op ~collection:r.Space_sync.collection
-          ~rkey:r.Space_sync.rkey
-          ~cid:(Cid.to_string r.Space_sync.cid)
-          ())
-      recs
-  in
-  let listed_full : Space_xrpc.listed_ops =
-    {
-      ops =
-        List.map
-          (fun (o : Space_sync.op) ->
-            {
-              Space_xrpc.rev = official_rev;
-              collection = o.Space_sync.collection;
-              rkey = o.Space_sync.rkey;
-              cid = o.Space_sync.cid;
-              prev = o.Space_sync.prev;
-              value = None;
-            })
-          ops;
-      commit = Some commit;
-      cursor = None;
-    }
-  in
-  (match Space_sync.apply_listed (Lt_hash.empty ()) listed_full with
-  | Space_sync.Caught_up (h, c) ->
-      OUnit2.assert_bool "matches" (Space_commit.matches h c)
-  | _ -> OUnit2.assert_failure "expected Caught_up");
-  let listed_partial =
-    {
-      listed_full with
-      Space_xrpc.ops = List.filteri (fun i _ -> i < 2) listed_full.ops;
-    }
-  in
-  (match Space_sync.apply_listed (Lt_hash.empty ()) listed_partial with
-  | Space_sync.Diverged (h, c) ->
-      OUnit2.assert_bool "diverged" (not (Space_commit.matches h c))
-  | _ -> OUnit2.assert_failure "expected Diverged");
-  let listed_no_commit = { listed_full with Space_xrpc.commit = None } in
-  match Space_sync.apply_listed (Lt_hash.empty ()) listed_no_commit with
-  | Space_sync.Partial _ -> ()
-  | _ -> OUnit2.assert_failure "expected Partial"
-
-let test_two_root_roundtrip _ =
-  let recs = records () in
-  let car, commit, key = car_for recs in
-  let parsed = Car.parse car in
-  OUnit2.assert_equal ~printer:string_of_int 2 (List.length parsed.Car.roots);
-  OUnit2.assert_equal ~printer:string_of_int
-    (2 + List.length recs)
-    (List.length parsed.Car.blocks);
-  OUnit2.assert_bool "commit block leads"
-    (Cid.equal (List.nth parsed.Car.blocks 0).Car.cid
-       (List.nth parsed.Car.roots 0));
-  OUnit2.assert_bool "index follows"
-    (Cid.equal (List.nth parsed.Car.blocks 1).Car.cid
-       (List.nth parsed.Car.roots 1));
-  let recovered = apply_ok car key in
-  OUnit2.assert_equal official_rev recovered.Space_sync.commit.Space_commit.rev;
-  OUnit2.assert_equal ~printer:string_of_int (List.length recs)
-    (List.length recovered.Space_sync.index);
-  OUnit2.assert_equal ~printer:string_of_int (List.length recs)
-    (List.length recovered.Space_sync.records);
-  OUnit2.assert_bool "set hash matches"
-    (Space_commit.matches recovered.Space_sync.state recovered.Space_sync.commit);
-  OUnit2.assert_equal commit.Space_commit.hash
-    recovered.Space_sync.commit.Space_commit.hash;
-  let like =
-    List.find
-      (fun (r : Space_sync.record_block) -> r.Space_sync.rkey = "3kbcq3p7ad403")
-      recovered.Space_sync.records
-  in
-  OUnit2.assert_equal
-    ~printer:(fun x -> x)
-    "at://x"
-    (Yojson.Safe.Util.to_string
-       (Yojson.Safe.Util.member "subject" like.Space_sync.value));
-  let hello =
-    List.find
-      (fun (r : Space_sync.record_block) -> r.Space_sync.rkey = "3kbcq3p7ad401")
-      recovered.Space_sync.records
-  in
-  OUnit2.assert_equal
-    ~printer:(fun x -> x)
-    "hello"
-    (Yojson.Safe.Util.to_string
-       (Yojson.Safe.Util.member "text" hello.Space_sync.value));
-  (* record blocks follow index order *)
-  let index_cids =
-    List.map
-      (fun (e : Space_sync.index_entry) -> Cid.to_string e.Space_sync.cid)
-      recovered.Space_sync.index
-  in
-  let record_cids =
-    List.map
-      (fun (r : Space_sync.record_block) -> Cid.to_string r.Space_sync.cid)
-      recovered.Space_sync.records
-  in
-  OUnit2.assert_equal index_cids record_cids
-
-let test_empty_repo _ =
-  let car, _, key = car_for [] in
-  let recovered = apply_ok car key in
-  OUnit2.assert_equal 0 (List.length recovered.Space_sync.index);
-  OUnit2.assert_equal 0 (List.length recovered.Space_sync.records);
-  OUnit2.assert_bool "empty" (Lt_hash.is_empty recovered.Space_sync.state);
-  OUnit2.assert_equal
-    ~printer:(fun x -> x)
-    empty_hash_hex
-    (hex (Lt_hash.hash recovered.Space_sync.state))
-
-let test_index_only_car _ =
-  let recs = records () in
-  let commit, key = sign_records recs in
-  let car = Space_sync.encode ~commit ~records:recs ~exclude_values:true () in
-  let recovered = apply_ok ~expect_values:false car key in
-  OUnit2.assert_equal (List.length recs)
-    (List.length recovered.Space_sync.index);
-  OUnit2.assert_equal 0 (List.length recovered.Space_sync.records);
-  OUnit2.assert_bool "index authenticates"
-    (Space_commit.matches recovered.Space_sync.state commit)
-
-let test_index_only_requires_flag _ =
-  let recs = records () in
-  let commit, key = sign_records recs in
-  let car = Space_sync.encode ~commit ~records:recs ~exclude_values:true () in
-  raises_invalid "missing" (fun () ->
-      Space_sync.apply ~keys:[ key ] ~space:official_space
-        ~author:official_author car)
-
-let test_rejects_wrong_key _ =
-  let car, _, _ = car_for (records ()) in
-  let other =
-    match
-      Atproto.K256.K256.priv_of_octets
-        (Hash.hex_decode (String.make 63 '0' ^ "3"))
-    with
-    | Error _ -> failwith "k256 priv rejected"
-    | Ok priv ->
-        Did_key.to_string
-          (Did_key.of_k256_octets
-             (Atproto.K256.K256.pub_to_octets ~compress:true
-                (Atproto.K256.K256.pub_of_priv priv)))
-  in
-  raises_invalid "commit failed verification" (fun () ->
-      Space_sync.apply ~keys:[ other ] ~space:official_space
-        ~author:official_author car)
-
-let test_rejects_wrong_space _ =
-  let car, _, key = car_for (records ()) in
-  raises_invalid "commit failed verification" (fun () ->
-      Space_sync.apply ~keys:[ key ]
-        ~space:"at://did:example:space/space/app.bsky.group/other"
-        ~author:official_author car)
-
-let test_rejects_wrong_author _ =
-  let car, _, key = car_for (records ()) in
-  raises_invalid "commit failed verification" (fun () ->
-      Space_sync.apply ~keys:[ key ] ~space:official_space
-        ~author:"did:example:bob" car)
-
-let test_rejects_index_hash_mismatch _ =
-  let recs = records () in
-  let commit, key = sign_records (List.filteri (fun i _ -> i < 2) recs) in
-  let car = Space_sync.encode ~commit ~records:recs () in
-  raises_invalid "index does not match the commit hash" (fun () ->
-      Space_sync.apply ~keys:[ key ] ~space:official_space
-        ~author:official_author car)
-
-let test_rejects_tampered_record_bytes _ =
-  let recs = records () in
-  let car, _, key = car_for recs in
-  let parsed = Car.parse car in
-  let blocks =
-    match parsed.Car.blocks with
-    | commit :: index :: first :: rest ->
-        let bogus =
-          Dag_cbor.encode (Dag_cbor.Map [ ("text", Dag_cbor.Text "tampered") ])
-        in
-        commit :: index :: { first with Car.data = bogus } :: rest
-    | _ -> failwith "expected commit, index, records"
-  in
-  let tampered = Car.encode { parsed with Car.blocks } in
-  raises_invalid "not a valid cid for bytes" (fun () ->
-      Space_sync.apply ~keys:[ key ] ~space:official_space
-        ~author:official_author tampered)
-
-let test_rejects_missing_record _ =
-  let recs = records () in
-  let car, _, key = car_for recs in
-  let parsed = Car.parse car in
-  let kept =
-    match List.rev parsed.Car.blocks with
-    | _ :: rest -> List.rev rest
-    | _ -> failwith "empty"
-  in
-  let truncated = Car.encode { parsed with Car.blocks = kept } in
-  raises_invalid "missing 1 record" (fun () ->
-      Space_sync.apply ~keys:[ key ] ~space:official_space
-        ~author:official_author truncated)
-
-let test_rejects_wrong_root_count _ =
-  let recs = records () in
-  let commit, key = sign_records recs in
-  let data = Space_commit.encode commit in
-  let cid = Cid.create ~codec:Cid.Dag_cbor data in
-  let car =
-    Car.encode { Car.roots = [ cid ]; blocks = [ { Car.cid; data } ] }
-  in
-  raises_invalid "expected 2 car roots" (fun () ->
-      Space_sync.apply ~keys:[ key ] ~space:official_space
-        ~author:official_author car)
-
-let test_rejects_truncated_car _ =
-  let car, _, _ = car_for (records ()) in
-  match
-    Space_sync.apply ~keys:[] ~space:official_space ~author:official_author
-      (String.sub car 0 3)
-  with
-  | exception Space_sync.Invalid _ -> ()
-  | _ -> OUnit2.assert_failure "expected truncated CAR to fail"
-
-let test_rejects_invalid_index_cid _ =
-  let recs = records () in
-  let commit, key = sign_records recs in
-  let commit_data = Space_commit.encode commit in
-  let commit_cid = Cid.create ~codec:Cid.Dag_cbor commit_data in
-  let index_data =
-    Dag_cbor.encode
-      (Dag_cbor.Map [ ("app.bsky.feed.post/1", Dag_cbor.Text "not-a-cid") ])
-  in
-  let index_cid = Cid.create ~codec:Cid.Dag_cbor index_data in
-  let car =
-    Car.encode
-      {
-        Car.roots = [ commit_cid; index_cid ];
-        blocks =
-          [
-            { Car.cid = commit_cid; data = commit_data };
-            { Car.cid = index_cid; data = index_data };
-          ];
-      }
-  in
-  raises_invalid "invalid repo index" (fun () ->
-      Space_sync.apply ~keys:[ key ] ~space:official_space
-        ~author:official_author car)
-
-let test_index_roundtrip _ =
-  let recs = records () in
-  let entries =
-    List.map entry_of_record recs
-    |> List.sort
-         (fun (a : Space_sync.index_entry) (b : Space_sync.index_entry) ->
-           Space_sync.compare_index_key
-             (Space_sync.path ~collection:a.Space_sync.collection
-                ~rkey:a.Space_sync.rkey)
-             (Space_sync.path ~collection:b.Space_sync.collection
-                ~rkey:b.Space_sync.rkey))
-  in
-  let again = Space_sync.decode_index (Space_sync.encode_index entries) in
-  OUnit2.assert_equal (List.length entries) (List.length again);
-  List.iter2
-    (fun (a : Space_sync.index_entry) (b : Space_sync.index_entry) ->
-      OUnit2.assert_equal a.Space_sync.collection b.Space_sync.collection;
-      OUnit2.assert_equal a.Space_sync.rkey b.Space_sync.rkey;
-      OUnit2.assert_bool "cid" (Cid.equal a.Space_sync.cid b.Space_sync.cid))
-    entries again
+  let pair k = { Star.key = k; value = Dag_cbor.encode (Dag_cbor.Map []) } in
+  assert_bool "missing policy"
+    (raises_verification (fun () ->
+         Space_sync.read_space_meta (Star.write ~meta [])));
+  assert_bool "section out of order"
+    (raises_verification (fun () ->
+         Space_sync.read_space_meta
+           (Star.write ~meta
+              [ pair "policy"; pair "writer/did:example:a"; pair "x.y.z/1" ])));
+  assert_bool "duplicate key"
+    (raises_verification (fun () ->
+         Space_sync.read_space_meta
+           (Star.write ~meta [ pair "policy"; pair "x.y.z/1"; pair "x.y.z/1" ])))
 
 let suite =
   "space_sync"
   >::: [
-         "test_path_and_index_order" >:: test_path_and_index_order;
-         "test_apply_ops_create_update_delete"
-         >:: test_apply_ops_create_update_delete;
-         "test_catch_up_and_diverge" >:: test_catch_up_and_diverge;
-         "test_two_root_roundtrip" >:: test_two_root_roundtrip;
-         "test_empty_repo" >:: test_empty_repo;
-         "test_index_only_car" >:: test_index_only_car;
-         "test_index_only_requires_flag" >:: test_index_only_requires_flag;
-         "test_rejects_wrong_key" >:: test_rejects_wrong_key;
-         "test_rejects_wrong_space" >:: test_rejects_wrong_space;
-         "test_rejects_wrong_author" >:: test_rejects_wrong_author;
-         "test_rejects_index_hash_mismatch" >:: test_rejects_index_hash_mismatch;
-         "test_rejects_tampered_record_bytes"
-         >:: test_rejects_tampered_record_bytes;
-         "test_rejects_missing_record" >:: test_rejects_missing_record;
-         "test_rejects_wrong_root_count" >:: test_rejects_wrong_root_count;
-         "test_rejects_truncated_car" >:: test_rejects_truncated_car;
-         "test_rejects_invalid_index_cid" >:: test_rejects_invalid_index_cid;
-         "test_index_roundtrip" >:: test_index_roundtrip;
+         "test_repo_roundtrip" >:: test_repo_roundtrip;
+         "test_repo_rejects" >:: test_repo_rejects;
+         "test_verify_repo" >:: test_verify_repo;
+         "test_hostile_archives" >:: test_hostile_archives;
+         "test_apply_ops" >:: test_apply_ops;
+         "test_parse_op_entry" >:: test_parse_op_entry;
+         "test_space_meta" >:: test_space_meta;
        ]
 
 let () = run_test_tt_main suite

@@ -32,6 +32,75 @@ let sample_doc =
 }
 |}
 
+(* extractKemKey + formatDidVerificationMethod ([@atproto/did],
+   [@atproto/crypto]). *)
+let kem_doc methods =
+  Did_plc.parse_document
+    (`Assoc
+      [
+        ("id", `String "did:plc:kem");
+        ( "verificationMethod",
+          `List
+            (List.map
+               (fun (id, type_, mb) ->
+                 `Assoc
+                   [
+                     ("id", `String id);
+                     ("type", `String type_);
+                     ("controller", `String "did:plc:kem");
+                     ("publicKeyMultibase", `String mb);
+                   ])
+               methods) );
+      ])
+
+let test_kem_key _ =
+  let () = Mirage_crypto_rng_unix.use_default () in
+  let _, pub = Mirage_crypto_ec.P256.Dsa.generate () in
+  let compressed = Mirage_crypto_ec.P256.Dsa.pub_to_octets ~compress:true pub in
+  let uncompressed = Mirage_crypto_ec.P256.Dsa.pub_to_octets pub in
+  let did = Did_key.to_string (Did_key.of_p256_octets compressed) in
+  let multikey = String.sub did 8 (String.length did - 8) in
+  let kem methods = Did_plc.kem_key (kem_doc methods) in
+  let z raw = "z" ^ Atproto.Base58.Base58.encode raw in
+  assert_equal (Some did) (kem [ ("#atproto_kem", "Multikey", multikey) ]);
+  assert_equal (Some did)
+    (kem [ ("did:plc:kem#atproto_kem", "Multikey", multikey) ]);
+  (* the legacy type holds bare key bytes, in any multibase *)
+  List.iter
+    (fun mb ->
+      assert_equal ~msg:mb (Some did)
+        (kem [ ("#atproto_kem", "EcdsaSecp256r1VerificationKey2019", mb) ]))
+    [
+      z compressed;
+      z uncompressed;
+      "f" ^ Hash.hex_encode uncompressed;
+      "m" ^ Base64url.encode_std ~pad:false compressed;
+      "u" ^ Base64url.encode compressed;
+    ];
+  List.iter
+    (fun (msg, methods) -> assert_equal ~msg None (kem methods))
+    [
+      ("other id", [ ("#atproto", "Multikey", multikey) ]);
+      ("other type", [ ("#atproto_kem", "JsonWebKey2020", multikey) ]);
+      (* a Multikey is base58btc ("z") over a compressed key *)
+      ( "Z prefix",
+        [
+          ( "#atproto_kem",
+            "Multikey",
+            "Z" ^ String.sub multikey 1 (String.length multikey - 1) );
+        ] );
+      ("did:key value", [ ("#atproto_kem", "Multikey", did) ]);
+      ( "uncompressed multikey",
+        [ ("#atproto_kem", "Multikey", z ("\x80\x24" ^ uncompressed)) ] );
+      ("too long", [ ("#atproto_kem", "Multikey", "z" ^ String.make 129 '2') ]);
+      (* the first #atproto_kem method decides *)
+      ( "first is invalid",
+        [
+          ("#atproto_kem", "Multikey", "zbad");
+          ("did:plc:kem#atproto_kem", "Multikey", multikey);
+        ] );
+    ]
+
 let test_validate_plc_did _ =
   Did_plc.validate_plc_did "did:plc:7iza6de2dwap2sbkpav7c6c6";
   OUnit2.assert_bool "accepted invalid did:plc"
@@ -481,6 +550,7 @@ let suite =
   "did_plc"
   >::: [
          "test_validate_plc_did" >:: test_validate_plc_did;
+         "test_kem_key" >:: test_kem_key;
          "test_parse_document" >:: test_parse_document;
          "test_chat_service" >:: test_chat_service;
          "test_directory_url" >:: test_directory_url;

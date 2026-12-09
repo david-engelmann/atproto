@@ -16,38 +16,172 @@ substitute for `git log`.
 
 ## [Unreleased]
 
+### Changed
+
+- **Spaces now track the merged protocol (breaking, experimental
+  modules).** `Lt_hash`, `At_uri.Space`, `Space_commit`,
+  `Space_credential`, `Space_xrpc`, and `Space_sync` move from the
+  #5187 draft of proposal
+  [0016](https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md)
+  to permissioned data as merged in
+  [bluesky-social/atproto#6031](https://github.com/bluesky-social/atproto/pull/6031)
+  (`209184ef`, 2026-11-30). Wire formats are checked against that
+  commit's test vectors. The draft API (signed commits, DPoP space
+  credentials, two-root CARs, `at://{did}/space/...` URIs) is removed;
+  it no longer matches any host. Still **experimental**, still a
+  client: this library does not start or stub a space host. The space
+  host now comes from the space DID, so `ATP_SPACE` /
+  `ATP_SPACE_HOST` and `Space_xrpc.live_enabled` are gone. Unit tests
+  are offline (upstream vectors and an in-process fake host); interop
+  tests run against the official PDS as space host (see Added).
+  - `At_uri.Space` — `at:space/{spaceDid}/{spaceType}/{skey}` space
+    refs and `.../{authorDid}/{collection}/{rkey}` record URIs;
+    `of_string_with_fragment` also takes a `#/json-pointer` fragment.
+    The draft `at://{did}/space/{type}/{skey}` form is not a space URI
+    and, like upstream strict validation, is rejected as a public one.
+  - `Space_commit` — unsigned commit `{ver, repo, space, rev, data}`
+    where `data` is `sha256` of the repo's LtHash state over
+    `{collection}/{rkey}/{cid}`. JSON / DRISL forms; ops update the
+    state incrementally.
+  - `Space_credential` — delegation, space-credential (`cnf.kid`
+    P-256 did:key, at most 1 h), and client-attestation JWTs. A
+    credential is used with `Authorization: Atproto-Space-Credential`,
+    `Atproto-Space-Audience`, and an RFC 9421 `ecdsa-p256-sha256`
+    signature (`sign_headers` / `verify_headers`). Renewal tracking.
+  - `Space_sync` — `atproto-space-repo` STAR snapshots (write, read,
+    verify against a MAC), incremental `listRepoOps` apply from a known
+    `{rev, state}` head with gap detection, and `atproto-space-meta`
+    archives.
+  - `Space_xrpc` — all 35 spaces NSIDs, routed as the reference
+    `@atproto/lex-space` client does: session calls to the user's PDS
+    (create / update / delete spaces, `update_policy`, writes, members,
+    delegation token, import / export); `open_reader` and
+    `open_client` (the user's own repo through the session, as
+    `SpaceClient`), which obtain a credential from the space host
+    (`authorizeSpaceSync`, optional `notify` registration; a
+    `SpaceDeleted` drops it), sign every read, and retry once on 401
+    with the host re-resolved. Commits, `getRepo`, `listRepoOps`, and
+    other accounts' `getRecord` are MAC-verified under a fresh key share
+    per attempt; a failed verification is retried once with the
+    author's `#atproto_kem` key re-resolved, then raises
+    `Space_sync.Verification_error`. `writers` / `records` page with a
+    repeated-cursor guard, `repo_snapshot` / `pull_repo` sync a repo
+    incrementally or as a verified snapshot, and `all_records` reads
+    the whole writer set (skipping removed and unavailable repos).
+    `get_blob` takes raw CIDs only and checks the bytes. Body builders
+    and parsers for `notifySpaceUpdate` (open union),
+    `confirmRegistration`, and `checkAccess`; malformed responses raise
+    `Invalid`. Injectable transport and DID resolver (the default
+    caches documents and re-resolves on `~refresh`).
+
+- **`Oauth_scope` permission-set expansion follows upstream
+  `IncludeScope`.** `expand_include` / `expand_include_nsid` /
+  `scopes_of_permission` take the `include:` token's `?aud`: an `rpc`
+  permission with `inheritAud` gets that audience and is dropped
+  without one (it was widened to `aud=*`), and an `rpc` permission
+  with any `aud` but `*` is dropped. Every collection / method / space
+  type must be under the set's authority (`include:com.example.auth`
+  no longer grants `repo:app.bsky.feed.post`). `repo` actions must be
+  create / update / delete; unknown keys and malformed values drop the
+  permission; `blob` / `account` / `identity` permissions never pass
+  through a set. Output is one token per collection / method, granting
+  the same as upstream's combined token.
+- `Oauth_scope.parse` validates audiences as upstream: an `rpc` scope
+  takes one `aud`, `*` or a `did:plc` / `did:web` with a `#fragment`;
+  an `include` `aud` must be such a DID reference (`aud=*` is
+  rejected) and other `include` parameters are rejected.
+  `include?nsid=...` parses (`Oauth_scope.include_of`).
+
 ### Added
 
-Experimental permissioned-data / spaces helpers from proposal
-[0016](https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md).
-Present on the 1.0.1 / 1.0.2 trees, but **not a spaces product API**.
-The proposal is not final. This library does not start or stub a
-space host. Live hops skip unless `ATP_SPACE=1` and
-`ATP_SPACE_HOST` names a real host.
+- **Spaces interop tests against the official PDS.**
+  `test/test_space_live.ml` drives `Space_xrpc` against
+  `@atproto/pds` as space host, using `@atproto/dev-env`'s multi-PDS
+  network (`scripts/local-spaces.sh`, `make test-spaces`, CI job
+  `local-spaces`): KEM keys in DID documents, space management and
+  members, own-repo writes and `applyWrites`, cross-PDS credentials
+  and MAC-verified reads in both directions, snapshots and incremental
+  sync, the writer set and `removeWriter`, `all_records`, space blobs,
+  personalspace / memberspace access, public read, and deletion.
+  Skips unless `ATP_SPACE_LOCAL=1`.
+- `Space_mac` (experimental) — HPKE (DHKEM P-256, HKDF-SHA256,
+  export-only) key encapsulation against an author's `#atproto_kem`
+  key, `Accept-Signature` requests, and `hmac-sha256` RFC 9421 MACs over
+  `Atproto-Space-Commit` / `Atproto-Space-Record`. Verified against
+  the #6031 KEM and MAC vectors.
+- `Star` — DASL STAR archives (`application/vnd.dasl.star`): read,
+  fold, write, size limits. Passes the upstream valid / invalid
+  interop fixtures (`test/fixtures/star`).
+- `Structured_field` — RFC 9651 structured fields (dictionaries,
+  lists, items, parameters, byte sequences), used by the space
+  headers.
+- `Did_plc.kem_key` — an account's `#atproto_kem` did:key, extracted
+  as upstream `extractKemKey` / `formatDidVerificationMethod` do.
+- `Oauth_scope.Space` (experimental) — `space:` OAuth permissions:
+  parse, canonical format, matching (`read` implies `read_self`, writes
+  need a collection, `manage` verbs), `scope_needed_for`,
+  `resolve_authority`, `with_default_collections`. Generic
+  `Oauth_scope.parse` now rejects malformed `space:` tokens.
+  `include:` permission sets carry `space` permissions under the set's
+  authority (`of_permission_set`, `of_scopes ~get_permission_set`,
+  `expand_include`).
+- `lexicons/space-nsids.json` — the 35 spaces NSIDs at `209184ef`,
+  separate from `official-nsids.json`. `test_space_xrpc` checks
+  `Space_xrpc.all_nsids` against it.
 
-- `Lt_hash` — 0016 commit digest (1024-lane LtHash; official empty /
-  one / two snapshot vectors from bluesky-social/atproto#5187)
-- `At_uri.Space` — parse/serialize
-  `at://{spaceDid}/space/{type}/{skey}` and the six-segment record
-  form
-- `Space_commit` — deniable signed commits (`ctx`, HKDF-Expand MAC,
-  ES256 / ES256K `sig`); `of_lt_hash` wires `Lt_hash.hash`
-- `Space_credential` — delegation / space-credential /
-  client-attestation JWTs plus DPoP helpers (reuses `Oauth`; no
-  DPoP nonce)
-- `Space_xrpc` — draft `com.atproto.space.*` query/JSON builders
-  and `Client` wrappers (credential exchange, permissioned repo
-  read/write, sync queries, notify)
-- `Space_sync` — offline `listRepoOps` apply and two-root CAR
-  encode/apply (signed commit, then DRISL index, then records)
+### Fixed
 
-Deferred: `com.atproto.simplespace.*`, `space:` OAuth scopes, and
-proposal `registerNotify` `repo` (not in the #5187 lexicon).
+- **Signing nonces and tokens use the system CSPRNG.** `K256.sign`
+  drew ECDSA nonces from OCaml's non-cryptographic `Random`; it now
+  uses deterministic RFC 6979 nonces (the published secp256k1 vectors
+  are tests), and `K256.generate` uses `Mirage_crypto_rng`. This
+  affects every ES256K signature the library makes (PLC operations,
+  repo commits, labels, service auth, space tokens). `Xrpc.random_jti`
+  repeated across runs (unseeded `Random`), so a space host could
+  reject a second run's client attestation or delegation token as a
+  replay; OAuth PKCE verifiers, DPoP `jti`s, and CSRF tokens moved to
+  the CSPRNG too.
+- `Dag_cbor` rejects lengths that overflow and nesting deeper than
+  2048 with `Decode_error` (they raised `Invalid_argument` or could
+  overflow the stack); `Star` frame lengths likewise. Decoding is now
+  as strict as upstream's DRISL decoder (`strict`,
+  `rejectDuplicateMapKeys`): an integer or length in a longer form
+  than needed, a duplicate map key, or an integer outside int64 is a
+  `Decode_error`, so each value has one accepted encoding.
+- `Tid.now` is strictly increasing within a process (two calls in one
+  microsecond collided) and its default clock id is drawn once per
+  process from the CSPRNG (unseeded `Random` gave every process the
+  same one).
+- `Websocket` masking keys and handshake nonces come from the CSPRNG
+  (RFC 6455 §5.3), not `Random`.
+- `scripts/local-atproto.sh` installs the `@atproto/dev-env` pinned in
+  `docker/dev-env/package.json` (with `npm ci`); it installed 0.6.4
+  whatever the pin said, so the 0.6.7 bump never ran.
+  `DEV_ENV_VERSION` still overrides it for one run.
+- `@lexicon-coverage` passes again: the `Repo` write helpers name
+  their endpoints where the gate sees them. The dev-profile build no
+  longer fails on two unregistered `test_auth` cases.
+- Spaces hardening found in a conformance pass against `209184ef`:
+  `Space_sync.verify_repo` checks the commit's MAC before reading any
+  record; `parse_op_entry` validates `rev` / `collection` / `rkey` and
+  requires `cid` / `prev`; `write_repo` refuses non-canonical records
+  (an importing host would); `Space_commit.of_json` raises `Invalid`
+  on bad base64; `Space_mac.header` combines repeated field lines and
+  the MAC covers byte sequences as received
+  (`Structured_field.reserialize_dictionary`); `Space_credential`
+  checks the header `alg` against the key type, rejects an empty
+  `aud`, accepts any finite number for `exp` / `iat`, requires a
+  credential's issuer to be the space authority, and validates an
+  attestation's `client_id` as a URI; `Oauth_scope.Space` leaves `%`
+  unescaped and rejects `space:?spaceType=...`, as upstream.
 
 ### Notes
 
 - No lexicon pin bump. Official lexicons stay bluesky-social/atproto
   [`f0d4877a`](https://github.com/bluesky-social/atproto/commit/f0d4877a03dc8ede0d3e9a36d5b72ada63b5d2e0).
+  Upstream has since moved `app.bsky.*` / `chat.bsky.*` lexicons to
+  another repository, so the spaces NSIDs are tracked in their own
+  snapshot (`lexicons/space-nsids.json`) instead.
 - Hosted-only products stay listed, not faked (see the 1.0.0 Notes
   below).
 - Install docs lead with `opam install atproto` (**atproto.1.0.2** is

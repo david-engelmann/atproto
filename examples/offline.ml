@@ -1408,78 +1408,54 @@ let () =
   assert (lex.id = "com.example.ping");
   assert (Http_method.to_string Http_method.Get = "GET");
   assert (Hash.sha256_hex "abc" <> "");
-  (* experimental proposal-0016 LtHash / space URI / signed commit /
-     credential / Space XRPC bodies / local oplog apply — not a
-     spaces product API *)
+  (* experimental spaces (permissioned data, bluesky-social/atproto#6031):
+     LtHash, at:space/ URIs, unsigned commits, STAR repo archives,
+     HPKE-keyed MACs, space credentials. Offline only; this library does
+     not run a PDS or space host. *)
   assert (Lt_hash.is_empty (Lt_hash.empty ()));
-  assert (
-    Hash.hex_encode (Lt_hash.hash (Lt_hash.empty ()))
-    = "e5a00aa9991ac8a5ee3109844d84a55583bd20572ad3ffcd42792f3c36b183ad");
   let one_two = Lt_hash.add (Lt_hash.add (Lt_hash.empty ()) "one") "two" in
   assert (
     Hash.hex_encode (Lt_hash.hash one_two)
     = "ae05cb6d224379d9710c290c8529945c5b0e0fde9ead30b9699057ce701c63e7");
-  assert (
-    Lt_hash.element ~collection:"app.bsky.feed.post" ~rkey:"3jzfcijpj2z2a"
-      ~record_cid:"bafyreia"
-    = "app.bsky.feed.post/3jzfcijpj2z2a/bafyreia");
-  let space_uri =
-    Space.of_string "at://did:example:space/space/app.bsky.group/test"
+  let space_ref = "at:space/did:example:space/app.bsky.group/test" in
+  assert (Space.is_space_ref space_ref);
+  assert (Space.to_string (Space.of_string space_ref) = space_ref);
+  let record_bytes, record_cid =
+    Space_sync.serialize_record
+      (Dag_cbor.Map
+         [
+           ("$type", Dag_cbor.Text "app.bsky.feed.post");
+           ("text", Dag_cbor.Text "hi");
+         ])
   in
-  assert (not (Space.is_record space_uri));
-  assert (
-    Space.to_string space_uri
-    = "at://did:example:space/space/app.bsky.group/test");
-  let ctx_bytes =
-    Space_commit.context
-      ~ctx:
-        {
-          space = "at://did:example:space/space/app.bsky.group/test";
-          author = "did:example:alice";
-          rev = "3kbcq3p7ad400";
-        }
-      ~ikm:(String.make 32 (Char.chr 7))
+  let set_hash =
+    Space_commit.of_records
+      [ ("app.bsky.feed.post", "3kbcq3p7ad42b", record_cid) ]
   in
-  assert (String.sub ctx_bytes 0 16 = "atproto-space-v1");
-  assert (String.length ctx_bytes = 134);
+  let commit =
+    Space_commit.make ~space:space_ref ~repo:"did:example:alice"
+      ~rev:"3kbcq3p7ad42a" set_hash
+  in
+  let star =
+    Space_sync.write_repo commit
+      [ ("app.bsky.feed.post", "3kbcq3p7ad42b", record_bytes) ]
+  in
+  let read_commit, records = Space_sync.read_repo star in
+  assert (read_commit = commit && List.length records = 1);
+  let author_kem = Atproto.Space_mac.Space_mac.kem_keypair_generate () in
+  let enc =
+    Atproto.Space_mac.Space_mac.encapsulate
+      (Atproto.Space_mac.Space_mac.kem_key_did author_kem)
+  in
+  assert (
+    Atproto.Space_mac.Space_mac.decapsulate author_kem ~key_share:enc.key_share
+    = enc.shared_secret);
   assert (
     Space_credential.space_host_aud "did:example:space"
-    = "did:example:space#atproto_space_host");
-  assert (Space_credential.delegation_typ = "atproto-space-delegation+jwt");
-  assert (Space_credential.credential_typ = "atproto-space-credential+jwt");
+    = "did:example:space#atproto_pds");
   assert (
-    Space_credential.get_delegation_token_body
-      ~space:"at://did:example:space/space/app.bsky.group/test"
-    = [ ("space", "at://did:example:space/space/app.bsky.group/test") ]);
-  assert (
-    Space_credential.get_space_credential_htu
-      ~origin:"https://space.example.com"
-    = "https://space.example.com/xrpc/com.atproto.space.getSpaceCredential");
-  assert (
-    Atproto.Space_xrpc.Space_xrpc.get_record_body
-      ~space:"at://did:example:space/space/app.bsky.group/test"
-      ~repo:"did:example:alice" ~collection:"app.bsky.feed.post"
-      ~rkey:"3jzfcijpj2z2a"
-    = [
-        ("space", "at://did:example:space/space/app.bsky.group/test");
-        ("repo", "did:example:alice");
-        ("collection", "app.bsky.feed.post");
-        ("rkey", "3jzfcijpj2z2a");
-      ]);
-  assert (not Atproto.Space_xrpc.Space_xrpc.live_enabled);
-  let empty_ops =
-    Space_sync.apply_ops (Lt_hash.empty ())
-      [
-        Space_sync.op ~collection:"app.bsky.feed.post" ~rkey:"3kbcq3p7ad401"
-          ~cid:"bafyreia" ();
-        Space_sync.op ~collection:"app.bsky.feed.post" ~rkey:"3kbcq3p7ad401"
-          ~prev:"bafyreia" ();
-      ]
-  in
-  assert (Lt_hash.is_empty empty_ops);
-  assert (
-    Space_sync.path ~collection:"app.bsky.feed.post" ~rkey:"3kbcq3p7ad401"
-    = "app.bsky.feed.post/3kbcq3p7ad401");
+    List.mem "com.atproto.space.authorizeSpaceSync"
+      Atproto.Space_xrpc.Space_xrpc.all_nsids);
   let n, _ = Varint.decode (Varint.encode 128) in
   assert (n = 128);
   assert (Syntax.is_valid_nsid "app.bsky.video.uploadVideo");

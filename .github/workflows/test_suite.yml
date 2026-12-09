@@ -352,6 +352,80 @@ jobs:
         if: always()
         run: ./scripts/local-atproto.sh logs
 
+  # Spaces interop (atproto#6031): the OCaml space client against the
+  # official TypeScript PDS as space host, two PDSes + PLC from
+  # @atproto/dev-env's multi-PDS network. No Postgres / Redis.
+  local-spaces:
+    runs-on: ubuntu-22.04
+    env:
+      ATP_REQUIRE_SPACE_LOCAL: "1"
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Use Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Cache @atproto/dev-env (spaces)
+        uses: actions/cache@v6
+        with:
+          path: docker/space-env/node_modules
+          key: ${{ runner.os }}-space-env-${{ hashFiles('docker/space-env/package-lock.json') }}
+
+      - name: Start official multi-PDS space network
+        run: ./scripts/local-spaces.sh up
+
+      - name: Install libzstd
+        run: .github/scripts/ci-install-libzstd.sh
+
+      - name: Use OCaml 4.14.1
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: 4.14.1
+          opam-disable-sandboxing: true
+
+      - name: Install package dependencies
+        run: |
+          set -euo pipefail
+          n=0
+          until opam install . --deps-only --with-test; do
+            n=$((n + 1))
+            if [ "$n" -ge 4 ]; then
+              echo "opam install failed after ${n} attempts" >&2
+              exit 1
+            fi
+            echo "opam install failed (attempt ${n}); retrying fetch"
+            sleep $((n * 20))
+          done
+
+      - name: Dune Build
+        run: opam exec -- dune build -p atproto
+
+      - name: Spaces interop tests
+        run: |
+          set -euo pipefail
+          set -a
+          # shellcheck disable=SC1091
+          . docker/space-env/generated.env
+          set +a
+          opam exec -- dune exec -- test/test_space_live.exe 2>&1 | tee local_spaces_runtest.log
+
+      - name: Network logs
+        if: always()
+        run: ./scripts/local-spaces.sh logs | tail -n 200
+
+      - name: Upload Log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: local_spaces_runtest
+          path: local_spaces_runtest.log
+          if-no-files-found: warn
+
       - name: Upload Log
         if: always()
         uses: actions/upload-artifact@v7

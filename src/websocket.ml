@@ -27,12 +27,13 @@ module Websocket = struct
   let accept_key (sec_websocket_key : string) : string =
     Base64url.encode_std ~pad:true (Hash.sha1 (sec_websocket_key ^ guid))
 
+  let ensure_rng = lazy (Mirage_crypto_rng_unix.use_default ())
+
+  (* RFC 6455 §5.3: masking keys (and the handshake nonce) must come from
+     a strong source of entropy, so a CSPRNG rather than [Random]. *)
   let random_bytes n =
-    let b = Bytes.create n in
-    for i = 0 to n - 1 do
-      Bytes.set b i (Char.chr (Random.int 256))
-    done;
-    Bytes.to_string b
+    Lazy.force ensure_rng;
+    Mirage_crypto_rng.generate n
 
   let mask_payload (key : string) (payload : string) : string =
     let out = Bytes.of_string payload in
@@ -302,7 +303,6 @@ module Websocket = struct
       Optional [extra_headers] are sent on the handshake. Default
       [tls_verify] is [false]. *)
   let connect ?(tls_verify = false) ?(extra_headers = []) (url : string) : t =
-    Random.self_init ();
     let p = parse_url url in
     if p.secure then Ssl.init ();
     let he = Unix.gethostbyname p.host in

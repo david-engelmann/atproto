@@ -84,9 +84,12 @@
   Session
   Site
   Space_commit
+  Space_mac
   Space_sync
   Space_xrpc
   Space_credential
+  Star
+  Structured_field
   Sync
   Syntax
   Temp

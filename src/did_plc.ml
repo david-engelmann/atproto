@@ -225,6 +225,75 @@ module Did_plc = struct
         if is_atproto_key_id m.id then did_key_of_method m else None)
       doc.verification_method
 
+  (* [@atproto/crypto] refuses longer base58btc keys before decoding. *)
+  let max_base58_key_length = 128
+
+  let base58_key s =
+    if String.length s > max_base58_key_length then
+      failwith "base58btc key too long";
+    Base58.Base58.decode s
+
+  (* [multibaseToBytes] of [@atproto/crypto]. *)
+  let multibase_to_bytes mb =
+    if mb = "" then failwith "empty multibase";
+    let key = String.sub mb 1 (String.length mb - 1) in
+    match mb.[0] with
+    | 'f' | 'F' -> Hash.hex_decode (String.lowercase_ascii key)
+    | 'b' | 'B' -> Base32.decode (String.lowercase_ascii key)
+    | 'z' -> base58_key key
+    | 'm' -> Base64url.decode_std key
+    | 'u' | 'U' -> Base64url.decode key
+    | c -> failwith (Printf.sprintf "unsupported multibase %C" c)
+
+  (** The account's [#atproto_kem] key as a (compressed) P-256
+      [did:key], used to establish per-request shared secrets for space
+      MACs ([Space_mac]), as upstream [extractKemKey] and
+      [formatDidVerificationMethod]: the first method with id
+      [#atproto_kem] (or [{did}#atproto_kem]), a supported type, and a
+      [publicKeyMultibase]. A [Multikey] holds a base58btc ([z]),
+      multicodec-prefixed, compressed P-256 key; the legacy
+      [EcdsaSecp256r1VerificationKey2019] type holds the bare key bytes in
+      any multibase. [None] if that method is missing or invalid. *)
+  let kem_key (doc : did_document) : string option =
+    let is_kem_id id = id = "#atproto_kem" || id = doc.id ^ "#atproto_kem" in
+    let p256_did raw =
+      match Mirage_crypto_ec.P256.Dsa.pub_of_octets raw with
+      | Ok pub ->
+          Some
+            (Did_key.to_string
+               (Did_key.of_p256_octets
+                  (Mirage_crypto_ec.P256.Dsa.pub_to_octets ~compress:true pub)))
+      | Error _ -> None
+    in
+    let method_ =
+      List.find_opt
+        (fun (m : verification_method) ->
+          is_kem_id m.id
+          && (m.type_ = "Multikey"
+             || m.type_ = "EcdsaSecp256r1VerificationKey2019")
+          && m.public_key_multibase <> None)
+        doc.verification_method
+    in
+    match method_ with
+    | None -> None
+    | Some m -> (
+        let mb = Option.get m.public_key_multibase in
+        try
+          if m.type_ = "Multikey" then
+            if String.length mb < 2 || mb.[0] <> 'z' then None
+            else
+              let raw = base58_key (String.sub mb 1 (String.length mb - 1)) in
+              (* P-256 multicodec 0x1200, then a 33-byte compressed key. *)
+              if
+                String.length raw = 35
+                && raw.[0] = '\x80'
+                && raw.[1] = '\x24'
+                && (raw.[2] = '\x02' || raw.[2] = '\x03')
+              then p256_did (String.sub raw 2 33)
+              else None
+          else p256_did (multibase_to_bytes mb)
+        with Failure _ | Invalid_argument _ -> None)
+
   let signing_keys_of_document (doc : did_document) : string list =
     match atproto_signing_keys doc with
     | [] -> List.filter_map did_key_of_method doc.verification_method
