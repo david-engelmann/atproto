@@ -3,18 +3,35 @@
 All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Current package version is **1.0.2** (`dune-project` / `atproto.opam`).
-Tagged **1.0.1** is at
-[`53ffbc2`](https://github.com/david-engelmann/atproto/releases/tag/1.0.1).
-**atproto.1.0.2** is on ocaml/opam-repository (`opam install atproto`).
-It supersedes
-[ocaml/opam-repository#30703](https://github.com/ocaml/opam-repository/pull/30703).
+Current package version is **2.0.0** (`dune-project` / `atproto.opam`),
+tagged [`2.0.0`](https://github.com/david-engelmann/atproto/releases/tag/2.0.0).
+The prior release, **1.0.2**, is on ocaml/opam-repository.
 
 This file is the human-readable release history. PR numbers are
 included sparingly so a change can be traced; they are not a
 substitute for `git log`.
 
 ## [Unreleased]
+
+## [2.0.0] - 2026-12-09
+
+Spaces, current lexicons, and typed errors. **Breaking**: XRPC errors
+raise `Error.Xrpc_error`, response records gained `option` fields for
+new lexicon fields, and the experimental spaces modules track the
+protocol as merged in
+[atproto#6031](https://github.com/bluesky-social/atproto/pull/6031).
+
+- Spaces (permissioned data) as merged upstream, checked against
+  upstream's vectors and run against the official PDS as space host.
+- Every NSID in the current official lexicons (atproto `ba4721bc`,
+  bsky `cfaf2d9b`, 430 NSIDs) has a binding or an explicit skip.
+- MST nodes now hash like the reference implementation, so firehose
+  commits verify on the live network.
+- **Security**: secp256k1 signatures used non-cryptographic nonces in
+  1.0.2 and earlier. Rotate affected keys; see
+  [SECURITY.md](.github/SECURITY.md).
+- Tested against the live network (`ATP_PUBLIC=1`) and the official
+  TestNetwork (`@atproto/dev-env` 0.8.6).
 
 ### Changed
 
@@ -264,7 +281,6 @@ substitute for `git log`.
 - Bundled lexicon excerpts for `chat.bsky.embed.joinLink`,
   `app.bsky.feed.getAuthorFeed`, and `chat.bsky.convo.defs` match
   upstream again.
-
 - **Signing nonces and tokens use the system CSPRNG.** `K256.sign`
   drew ECDSA nonces from OCaml's non-cryptographic `Random`; it now
   uses deterministic RFC 6979 nonces (the published secp256k1 vectors
