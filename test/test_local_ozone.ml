@@ -468,6 +468,12 @@ let test_leftover_ozone _ =
       OUnit2.assert_bool "listScheduledActions" (List.length listed.actions >= 0)
   | _ -> ()
 
+(* refreshStats takes inclusive YYYY-MM-DD dates and rejects an end
+   date after today (UTC). *)
+let utc_date_days_ago n =
+  let t = Unix.gmtime (Unix.gettimeofday () -. (float_of_int n *. 86400.)) in
+  Printf.sprintf "%04d-%02d-%02d" (t.tm_year + 1900) (t.tm_mon + 1) t.tm_mday
+
 let ozone_post s p nsid body =
   Client.post_json ~session:s ~extra:(Ozone.proxy_headers p) nsid
     (Yojson.Safe.to_string body)
@@ -1031,8 +1037,8 @@ let test_leftover_remaining _ =
      ozone_post s p "tools.ozone.report.refreshStats"
        (`Assoc
          [
-           ("startDate", `String "2020-01-01T00:00:00.000Z");
-           ("endDate", `String "2099-01-01T00:00:00.000Z");
+           ("startDate", `String (utc_date_days_ago 1));
+           ("endDate", `String (utc_date_days_ago 0));
          ])
    with
   | json when leftover_served json ->

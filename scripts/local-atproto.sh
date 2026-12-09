@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start Bluesky's official OSS local network (@atproto/dev-env TestNetwork):
-# PLC, PDS, AppView, Ozone, bsync. Requires Docker (Postgres+Redis) and Node >= 22.
+# PLC, PDS, AppView, Ozone, bsync. Requires Docker (Postgres+Redis) and Node >= 24.
 # Chat (chat.bsky.*) is NOT included — see README.
 set -euo pipefail
 
@@ -48,7 +48,7 @@ node_available() {
   command -v node >/dev/null 2>&1 || return 1
   local major
   major="$(node -p "process.versions.node.split('.')[0]")"
-  [[ "${major}" -ge 22 ]]
+  [[ "${major}" -ge 24 ]]
 }
 
 # Connection success is enough. PLC serves 404 on /, Ozone 401 without JWT.
@@ -108,7 +108,7 @@ cmd_up() {
     die "Docker is required for Postgres + Redis (official @atproto/dev-env)"
   fi
   if ! node_available; then
-    die "Node.js >= 22 is required to run @atproto/dev-env@${DEV_ENV_VERSION}"
+    die "Node.js >= 24 is required to run @atproto/dev-env@${DEV_ENV_VERSION}"
   fi
   "${COMPOSE[@]}" up -d --wait db_test redis_test
   mkdir -p "${DEV_DIR}"
@@ -265,7 +265,7 @@ Usage: scripts/local-atproto.sh <up|down|wait|account|env|logs>
   env      Print export lines for ATP_HOST / ATP_APPVIEW_HOST / ATP_AUTH / ozone
   logs     Show dev-env + compose logs
 
-Pinned package: @atproto/dev-env in docker/dev-env/package.json (Node >= 22);
+Pinned package: @atproto/dev-env in docker/dev-env/package.json (Node >= 24);
 DEV_ENV_VERSION overrides it for one run.
 Chat is not part of TestNetwork (ozone.chatUrl is http://localhost:2590,
 "must run separate chat service"). No official OSS chat backend is started.

@@ -2,9 +2,9 @@
   "name": "atproto-ocaml-local-dev-env",
   "private": true,
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "dependencies": {
-    "@atproto/dev-env": "0.6.7"
+    "@atproto/dev-env": "0.8.6"
   }
 }

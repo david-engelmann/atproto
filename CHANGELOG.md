@@ -56,6 +56,15 @@ substitute for `git log`.
 - **Breaking: `Jetstream.plan_backfill_url` / `try_plan_backfill`
   removed.** Upstream renamed `planBackfill` to `planSnapshot`; the old
   method has no route. Use `try_plan_snapshot`.
+- **Breaking: `Oauth.sign_in_body ~identifier`** (was `~username`).
+  `@atproto/oauth-provider` 0.29 renamed the `~api/sign-in` field to
+  `identifier` (a handle, email, or DID) and rejects any other key, so
+  headless sign-in failed against current PDSes.
+- The local TestNetwork runs `@atproto/dev-env` 0.8.6 (was 0.6.7),
+  the PDS, AppView, and Ozone upstream ships now. It needs Node 24;
+  CI and `scripts/local-atproto.sh` moved to it. The Ozone hop sends
+  `refreshStats` `YYYY-MM-DD` dates no later than today, as current
+  Ozone requires.
 - The bundled permission sets in `Lexicon.official_lexicons` are the
   current upstream documents. `chat.bsky.authFullChatClient` had been
   cut to two methods, so `include:chat.bsky.authFullChatClient`
