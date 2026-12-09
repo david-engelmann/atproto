@@ -153,18 +153,26 @@ opam lint atproto.opam
 
 ## Lexicon coverage
 
-Official lexicons are pinned at bluesky-social/atproto
-[`f0d4877a03`](https://github.com/bluesky-social/atproto/commit/f0d4877a03dc8ede0d3e9a36d5b72ada63b5d2e0).
-`scripts/gen-official-nsids.py` rebuilds
-`lexicons/official-nsids.json` against a SHA. TestSuite
+Upstream keeps the canonical lexicons in two repositories:
+bluesky-social/atproto (`com.atproto`, `tools.ozone`) and
+bluesky-social/bsky (`app.bsky`, `chat.bsky`, `network.bsky`). Both
+are pinned in `lexicons/official-nsids.json`: atproto
+[`ba4721bc41`](https://github.com/bluesky-social/atproto/commit/ba4721bc410c3c3c9aba906497a3b24ba4f135d6)
+and bsky
+[`cfaf2d9b0e`](https://github.com/bluesky-social/bsky/commit/cfaf2d9b0efd573fa142e42bb7c05dc9af55be8a).
+`scripts/gen-official-nsids.py ATPROTO_SHA BSKY_SHA` rebuilds the
+manifest; the `lexicon-pin` workflow fails when either repo's
+lexicons move past its pin. TestSuite
 `@lexicon-coverage` (`test_lexicon_coverage`) fails if a public client
 NSID is missing a helper, record builder, bundled permission-set, or
 an explicit one-line skip. opam `with-test` / `@runtest` run unit
 tests only; the coverage gate is CI-only.
 
-Five deprecated/internal NSIDs are skipped in
-`lexicons/coverage-skips.json`: `com.atproto.temp.fetchLabels`,
-`com.atproto.sync.getCheckout`, `com.atproto.sync.getHead`,
-`com.atproto.sync.notifyOfUpdate`, and `internal.bsky.actor.getProfiles`.
+Six NSIDs are skipped in `lexicons/coverage-skips.json`: the
+deprecated `com.atproto.temp.fetchLabels`,
+`com.atproto.sync.getCheckout`, `com.atproto.sync.getHead`, and
+`com.atproto.sync.notifyOfUpdate`, and
+`network.bsky.jetstream.importTimestamps` / `getImportStatus`, which
+are still published but were removed from the Jetstream server.
 Hosted-only servers (no OSS chat backend, no video transcoder, no Tap
 host, no SMS gateway, no APNs/FCM push backend) are not skip reasons.

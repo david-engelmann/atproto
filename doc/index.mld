@@ -119,8 +119,9 @@ host ([scripts/local-spaces.sh]).
 Live public-network tests skip unless [ATP_PUBLIC=1]. Default
 [opam install -t] / [@runtest] stay offline.
 
-Official lexicons are pinned at
-{{:https://github.com/bluesky-social/atproto/commit/f0d4877a03dc8ede0d3e9a36d5b72ada63b5d2e0}[f0d4877a]}.
+Official lexicons are pinned at bluesky-social/atproto
+{{:https://github.com/bluesky-social/atproto/commit/ba4721bc410c3c3c9aba906497a3b24ba4f135d6}[ba4721bc]} ([com.atproto], [tools.ozone]) and bluesky-social/bsky
+{{:https://github.com/bluesky-social/bsky/commit/cfaf2d9b0efd573fa142e42bb7c05dc9af55be8a}[cfaf2d9b]} ([app.bsky], [chat.bsky], [network.bsky]).
 
 {!Atproto.Chat} needs a DM grant ([transition:chat.bsky] or
 [include:chat.bsky.authFullChatClient], or a privileged app-password).
