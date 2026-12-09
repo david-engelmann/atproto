@@ -37,11 +37,20 @@ ADMIN_PASSWORD="${ATP_OZONE_PASSWORD:-admin-mod-pass}"
 export DB_POSTGRES_URL="${DB_POSTGRES_URL:-postgresql://pg:password@127.0.0.1:5433/postgres}"
 export REDIS_HOST="${REDIS_HOST:-127.0.0.1:6380}"
 
+STAMP_FILE="${DEV_DIR}/node_modules/.local-atproto-stamp"
+
 log() { printf '%s\n' "$*"; }
 die() { printf 'local-atproto: %s\n' "$*" >&2; exit 1; }
 
 docker_available() {
   command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1
+}
+
+# node_modules is reused only when this lockfile and this Node ABI
+# installed it: native modules (better-sqlite3) are built per ABI, and a
+# restored cache or an older install can hold another dev-env.
+install_stamp() {
+  (cd "${DEV_DIR}" && node -p "process.versions.modules + ' ' + require('crypto').createHash('sha256').update(require('fs').readFileSync('package-lock.json')).digest('hex')")
 }
 
 node_available() {
@@ -114,8 +123,10 @@ cmd_up() {
   mkdir -p "${DEV_DIR}"
   if [[ "${DEV_ENV_VERSION}" != "${PINNED_DEV_ENV_VERSION}" ]]; then
     (cd "${DEV_DIR}" && npm install --no-fund --no-audit --no-save "@atproto/dev-env@${DEV_ENV_VERSION}")
-  elif [[ ! -d "${DEV_DIR}/node_modules/@atproto/dev-env" ]]; then
+    rm -f "${STAMP_FILE}"
+  elif [[ "$(cat "${STAMP_FILE}" 2>/dev/null)" != "$(install_stamp)" ]]; then
     (cd "${DEV_DIR}" && npm ci --no-fund --no-audit)
+    install_stamp > "${STAMP_FILE}"
   fi
   if [[ -f "${PID_FILE}" ]] && kill -0 "$(cat "${PID_FILE}")" 2>/dev/null; then
     log "dev-env already running (pid $(cat "${PID_FILE}"))"

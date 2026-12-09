@@ -291,9 +291,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: docker/dev-env/node_modules
-          key: ${{ runner.os }}-dev-env-${{ hashFiles('docker/dev-env/package.json') }}
-          restore-keys: |
-            ${{ runner.os }}-dev-env-
+          key: ${{ runner.os }}-node24-dev-env-${{ hashFiles('docker/dev-env/package-lock.json') }}
 
       - name: Start official PDS + AppView + Ozone
         run: ./scripts/local-atproto.sh up

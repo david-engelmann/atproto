@@ -74,8 +74,13 @@ start() {
     log "started ${CONTAINER} (${NODE_IMAGE})"
   else
     node_ok || die "Node.js ^22.22.3 or >= 24.11 is required (or SPACE_ENV_DOCKER=1)"
-    if [[ ! -d "${DIR}/node_modules/@atproto/dev-env" ]]; then
+    # Reinstall unless this lockfile and this Node ABI installed
+    # node_modules (native modules are built per ABI).
+    local stamp="${DIR}/node_modules/.local-spaces-stamp" want
+    want="$(cd "${DIR}" && node -p "process.versions.modules + ' ' + require('crypto').createHash('sha256').update(require('fs').readFileSync('package-lock.json')).digest('hex')")"
+    if [[ "$(cat "${stamp}" 2>/dev/null)" != "${want}" ]]; then
       (cd "${DIR}" && npm ci --no-fund --no-audit)
+      printf '%s\n' "${want}" > "${stamp}"
     fi
     : > "${LOG_FILE}"
     (

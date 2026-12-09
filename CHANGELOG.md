@@ -285,8 +285,11 @@ substitute for `git log`.
   (RFC 6455 §5.3), not `Random`.
 - `scripts/local-atproto.sh` installs the `@atproto/dev-env` pinned in
   `docker/dev-env/package.json` (with `npm ci`); it installed 0.6.4
-  whatever the pin said, so the 0.6.7 bump never ran.
-  `DEV_ENV_VERSION` still overrides it for one run.
+  whatever the pin said, so the 0.6.7 bump never ran. It and
+  `scripts/local-spaces.sh` reinstall whenever the lockfile or the
+  Node ABI changes (a restored CI cache had kept an older dev-env
+  whose native modules did not load). `DEV_ENV_VERSION` still
+  overrides the pin for one run.
 - `@lexicon-coverage` passes again: the `Repo` write helpers name
   their endpoints where the gate sees them. The dev-profile build no
   longer fails on two unregistered `test_auth` cases.
