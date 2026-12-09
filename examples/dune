@@ -101,3 +101,17 @@
  (alias runtest)
  (action
   (run %{exe:spaces_client.exe})))
+
+(executable
+ (name did_document)
+ (flags
+  (:standard -w +33 -warn-error +33))
+ (libraries atproto)
+ (modules did_document))
+
+(executable
+ (name public_repo)
+ (flags
+  (:standard -w +33 -warn-error +33))
+ (libraries atproto yojson)
+ (modules public_repo))
