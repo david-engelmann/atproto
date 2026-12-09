@@ -295,6 +295,132 @@ let test_remaining_record_builders _ =
   OUnit2.assert_equal 1 parsed.lexicon;
   OUnit2.assert_equal (Some "com.example.ping") parsed.id
 
+let test_link_record _ =
+  let open Yojson.Safe.Util in
+  let icon =
+    `Assoc
+      [
+        ("$type", `String "blob");
+        ("ref", `Assoc [ ("$link", `String "bafkreiicon") ]);
+        ("mimeType", `String "image/png");
+        ("size", `Int 1234);
+      ]
+  in
+  let link =
+    Records.link ~url:"https://alice.example/blog"
+      ~created_at:"2026-01-01T00:00:00.000Z" ~title:"Blog" ~icon
+      ~self_labels:[ "graphic-media" ] ()
+  in
+  OUnit2.assert_equal
+    ~printer:(fun x -> x)
+    "app.bsky.actor.link"
+    (link |> member "$type" |> to_string);
+  OUnit2.assert_equal
+    ~printer:(fun x -> x)
+    Records.nsid_link
+    (link |> member "$type" |> to_string);
+  OUnit2.assert_equal
+    ~printer:(fun x -> x)
+    "https://alice.example/blog"
+    (link |> member "url" |> to_string);
+  OUnit2.assert_equal
+    ~printer:(fun x -> x)
+    "2026-01-01T00:00:00.000Z"
+    (link |> member "createdAt" |> to_string);
+  OUnit2.assert_equal icon (link |> member "icon");
+  let parsed = Records.parse_link link in
+  OUnit2.assert_equal
+    ~printer:(fun x -> x)
+    "https://alice.example/blog" parsed.url;
+  OUnit2.assert_equal (Some "Blog") parsed.title;
+  OUnit2.assert_equal (Some icon) parsed.icon;
+  OUnit2.assert_equal
+    ~printer:(fun x -> x)
+    "2026-01-01T00:00:00.000Z" parsed.created_at;
+  OUnit2.assert_equal (Some [ "graphic-media" ]) parsed.self_labels;
+  let minimal =
+    Records.link ~url:"https://alice.example/"
+      ~created_at:"2026-01-01T00:00:00.000Z" ()
+  in
+  OUnit2.assert_equal `Null (minimal |> member "title");
+  OUnit2.assert_equal `Null (minimal |> member "icon");
+  OUnit2.assert_equal `Null (minimal |> member "labels");
+  let parsed_min = Records.parse_link minimal in
+  OUnit2.assert_equal None parsed_min.title;
+  OUnit2.assert_equal None parsed_min.icon;
+  OUnit2.assert_equal None parsed_min.self_labels
+
+let test_profile_links _ =
+  let open Yojson.Safe.Util in
+  let did = "did:plc:alice000111222333444555666" in
+  let link_a = "at://" ^ did ^ "/app.bsky.actor.link/3la" in
+  let link_b = "at://" ^ did ^ "/app.bsky.actor.link/3lb" in
+  let profile =
+    Records.profile ~display_name:"Ada" ~website:"https://atproto.com"
+      ~links:
+        [
+          Records.strong_ref ~uri:link_a ~cid:"bafyreia";
+          Records.strong_ref ~uri:link_b ~cid:"bafyreib";
+        ]
+      ~created_at:"2026-01-01T00:00:00.000Z" ()
+  in
+  OUnit2.assert_equal [ link_a; link_b ]
+    (profile |> member "links" |> to_list
+    |> List.map (fun r -> r |> member "uri" |> to_string));
+  let parsed = Records.parse_profile profile in
+  OUnit2.assert_equal (Some "Ada") parsed.display_name;
+  OUnit2.assert_equal (Some "https://atproto.com") parsed.website;
+  OUnit2.assert_equal (Some "2026-01-01T00:00:00.000Z") parsed.created_at;
+  (match parsed.links with
+  | Some [ a; b ] ->
+      OUnit2.assert_equal ~printer:(fun x -> x) link_a a.uri;
+      OUnit2.assert_equal ~printer:(fun x -> x) "bafyreia" a.cid;
+      OUnit2.assert_equal ~printer:(fun x -> x) link_b b.uri
+  | _ -> OUnit2.assert_failure "expected two profile links in order");
+  let old =
+    Records.parse_profile
+      (`Assoc
+        [
+          ("$type", `String "app.bsky.actor.profile");
+          ("displayName", `String "Old");
+          ("description", `String "before links");
+          ( "avatar",
+            `Assoc
+              [
+                ("$type", `String "blob");
+                ("ref", `Assoc [ ("$link", `String "bafkreiavatar") ]);
+                ("mimeType", `String "image/jpeg");
+                ("size", `Int 99);
+              ] );
+          ( "pinnedPost",
+            `Assoc
+              [
+                ( "uri",
+                  `String ("at://" ^ did ^ "/app.bsky.feed.post/3jzfcijpj2z2a")
+                );
+                ("cid", `String "bafyreipost");
+              ] );
+          ( "labels",
+            `Assoc
+              [
+                ("$type", `String "com.atproto.label.defs#selfLabels");
+                ( "values",
+                  `List [ `Assoc [ ("val", `String "!no-unauthenticated") ] ] );
+              ] );
+        ])
+  in
+  OUnit2.assert_equal None old.links;
+  OUnit2.assert_equal None old.website;
+  OUnit2.assert_equal (Some "before links") old.description;
+  OUnit2.assert_bool "avatar blob kept" (old.avatar <> None);
+  OUnit2.assert_equal (Some [ "!no-unauthenticated" ]) old.self_labels;
+  (match old.pinned_post with
+  | Some r -> OUnit2.assert_equal ~printer:(fun x -> x) "bafyreipost" r.cid
+  | None -> OUnit2.assert_failure "expected pinnedPost");
+  OUnit2.assert_equal None old.joined_via_starter_pack;
+  let no_links = Records.profile ~display_name:"Ada" () in
+  OUnit2.assert_equal `Null (no_links |> member "links")
+
 let suite =
   "records"
   >::: [
@@ -304,6 +430,8 @@ let suite =
          >:: test_list_and_starterpack_builders;
          "test_parse_like_and_follow" >:: test_parse_like_and_follow;
          "test_remaining_record_builders" >:: test_remaining_record_builders;
+         "test_link_record" >:: test_link_record;
+         "test_profile_links" >:: test_profile_links;
        ]
 
 let () = run_test_tt_main suite

@@ -1,6 +1,8 @@
 {
   "source": "https://github.com/bluesky-social/atproto",
-  "sha": "f0d4877a03dc8ede0d3e9a36d5b72ada63b5d2e0",
+  "sha": "ba4721bc410c3c3c9aba906497a3b24ba4f135d6",
+  "bsky_source": "https://github.com/bluesky-social/bsky",
+  "bsky_sha": "cfaf2d9b0efd573fa142e42bb7c05dc9af55be8a",
   "main_types": [
     "query",
     "procedure",
@@ -8,1455 +10,2165 @@
     "record",
     "permission-set"
   ],
-  "lexicon_json_count": 404,
-  "nsid_count": 360,
+  "lexicon_json_count": 479,
+  "nsid_count": 430,
   "counts": {
-    "query": 178,
-    "procedure": 142,
-    "subscription": 3,
-    "record": 27,
+    "query": 220,
+    "procedure": 171,
+    "subscription": 4,
+    "record": 25,
     "permission-set": 10
   },
   "nsids": [
     {
       "id": "app.bsky.actor.contentVisibilityDeclaration",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.actor.getPreferences",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.actor.getProfile",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.actor.getProfiles",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.actor.getSuggestions",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
+    },
+    {
+      "id": "app.bsky.actor.link",
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.actor.profile",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.actor.putPreferences",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.actor.searchActors",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.actor.searchActorsTypeahead",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.actor.status",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.ageassurance.begin",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.ageassurance.getConfig",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.ageassurance.getState",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.authCreatePosts",
-      "type": "permission-set"
+      "type": "permission-set",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.authDeleteContent",
-      "type": "permission-set"
+      "type": "permission-set",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.authFullApp",
-      "type": "permission-set"
+      "type": "permission-set",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.authManageFeedDeclarations",
-      "type": "permission-set"
+      "type": "permission-set",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.authManageLabelerService",
-      "type": "permission-set"
+      "type": "permission-set",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.authManageModeration",
-      "type": "permission-set"
+      "type": "permission-set",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.authManageNotifications",
-      "type": "permission-set"
+      "type": "permission-set",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.authManageProfile",
-      "type": "permission-set"
+      "type": "permission-set",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.authViewAll",
-      "type": "permission-set"
+      "type": "permission-set",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.bookmark.createBookmark",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.bookmark.deleteBookmark",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.bookmark.getBookmarks",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.contact.dismissMatch",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.contact.getMatches",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.contact.getSyncStatus",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.contact.importContacts",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.contact.removeData",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.contact.sendNotification",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.contact.startPhoneVerification",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.contact.verifyPhone",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.draft.createDraft",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.draft.deleteDraft",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.draft.getDrafts",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.draft.updateDraft",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.embed.getEmbedExternalView",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.describeFeedGenerator",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.generator",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.getActorFeeds",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.getActorLikes",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.getAuthorFeed",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.getFeed",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.getFeedGenerator",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.getFeedGenerators",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.getFeedSkeleton",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.getLikes",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.getListFeed",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.getPostThread",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
+    },
+    {
+      "id": "app.bsky.feed.getPostVersions",
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.getPosts",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.getQuotes",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.getRepostedBy",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.getSuggestedFeeds",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.getTimeline",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.like",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.post",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.postgate",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.repost",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.searchPosts",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.searchPostsV2",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.sendInteractions",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.feed.threadgate",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.block",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.follow",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.getActorStarterPacks",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.getBlocks",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.getFollowers",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.getFollows",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.getKnownFollowers",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.getList",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.getListBlocks",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.getListMutes",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.getLists",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.getListsWithMembership",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.getMutes",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.getRelationships",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.getStarterPack",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.getStarterPacks",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.getStarterPacksWithMembership",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.getSuggestedFollowsByActor",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.list",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.listblock",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.listitem",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.muteActor",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.muteActorList",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.muteThread",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.referencelistoptout",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.searchStarterPacks",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.searchStarterPacksV2",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.starterpack",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.unmuteActor",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.unmuteActorList",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.unmuteThread",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.graph.verification",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.labeler.getServices",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.labeler.service",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.notification.declaration",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
+    },
+    {
+      "id": "app.bsky.notification.getGroupedNotifications",
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.notification.getPreferences",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.notification.getUnreadCount",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.notification.listActivitySubscriptions",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.notification.listNotifications",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.notification.putActivitySubscription",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.notification.putPreferences",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.notification.putPreferencesV2",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.notification.registerPush",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.notification.unregisterPush",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.notification.updateSeen",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getAgeAssuranceState",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
+    },
+    {
+      "id": "app.bsky.unspecced.getAtmosphereActivityRecommendations",
+      "type": "query",
+      "repo": "bsky"
+    },
+    {
+      "id": "app.bsky.unspecced.getAtmosphereApps",
+      "type": "query",
+      "repo": "bsky"
+    },
+    {
+      "id": "app.bsky.unspecced.getAtmosphereExploreArticleRecommendations",
+      "type": "query",
+      "repo": "bsky"
+    },
+    {
+      "id": "app.bsky.unspecced.getAtmosphereExploreGalleryRecommendations",
+      "type": "query",
+      "repo": "bsky"
+    },
+    {
+      "id": "app.bsky.unspecced.getAtmosphereExploreTab",
+      "type": "query",
+      "repo": "bsky"
+    },
+    {
+      "id": "app.bsky.unspecced.getAtmosphereRecommendedActivity",
+      "type": "query",
+      "repo": "bsky"
+    },
+    {
+      "id": "app.bsky.unspecced.getAtmosphereRecordView",
+      "type": "query",
+      "repo": "bsky"
+    },
+    {
+      "id": "app.bsky.unspecced.getAtmosphereRecordViews",
+      "type": "procedure",
+      "repo": "bsky"
+    },
+    {
+      "id": "app.bsky.unspecced.getAtmosphereTimeline",
+      "type": "query",
+      "repo": "bsky"
+    },
+    {
+      "id": "app.bsky.unspecced.getAtmosphereTimelineV2",
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getConfig",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getOnboardingSuggestedStarterPacks",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getOnboardingSuggestedStarterPacksSkeleton",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getOnboardingSuggestedUsersSkeleton",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getPopularFeedGenerators",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getPostThreadOtherV2",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getPostThreadV2",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getSuggestedFeeds",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getSuggestedFeedsSkeleton",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getSuggestedOnboardingUsers",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getSuggestedStarterPacks",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getSuggestedStarterPacksSkeleton",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getSuggestedUsers",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getSuggestedUsersForDiscover",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getSuggestedUsersForDiscoverSkeleton",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getSuggestedUsersForExplore",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getSuggestedUsersForExploreSkeleton",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getSuggestedUsersForSeeMore",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getSuggestedUsersForSeeMoreSkeleton",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getSuggestedUsersSkeleton",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getSuggestionsSkeleton",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getTaggedSuggestions",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getTrendingTopics",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getTrends",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.getTrendsSkeleton",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.initAgeAssurance",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.searchActorsSkeleton",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.searchPostsSkeleton",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.unspecced.searchStarterPacksSkeleton",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.video.abortUpload",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.video.finishUpload",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.video.getJobStatus",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.video.getUploadLimits",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.video.getUploadStatus",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.video.startUpload",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.video.uploadPart",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "app.bsky.video.uploadVideo",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.actor.declaration",
-      "type": "record"
+      "type": "record",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.actor.deleteAccount",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.actor.exportAccountData",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.actor.getStatus",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.authFullChatClient",
-      "type": "permission-set"
+      "type": "permission-set",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.acceptConvo",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.addReaction",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.deleteMessageForSelf",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.getConvo",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.getConvoAvailability",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.getConvoForMembers",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.getConvoMembers",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.getLog",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.getMessages",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.getUnreadCounts",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.leaveConvo",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.listConvoRequests",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.listConvos",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.lockConvo",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.muteConvo",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.removeReaction",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.sendMessage",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.sendMessageBatch",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.unlockConvo",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.unmuteConvo",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.updateAllRead",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.convo.updateRead",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.group.addMembers",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.group.approveJoinRequest",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.group.createGroup",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.group.createJoinLink",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.group.disableJoinLink",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.group.editGroup",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.group.editJoinLink",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.group.enableJoinLink",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.group.getJoinLinkPreviews",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.group.listJoinRequests",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.group.listMutualGroups",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.group.rejectJoinRequest",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.group.removeMembers",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.group.requestJoin",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.group.updateJoinRequestsRead",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.group.withdrawJoinRequest",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.moderation.getActorMetadata",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.moderation.getConvo",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.moderation.getConvoMembers",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.moderation.getConvos",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.moderation.getMessageContext",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.moderation.subscribeModEvents",
-      "type": "subscription"
+      "type": "subscription",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.moderation.updateActorAccess",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.notification.getPreferences",
-      "type": "query"
+      "type": "query",
+      "repo": "bsky"
     },
     {
       "id": "chat.bsky.notification.putPreferences",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
       "id": "com.atproto.admin.deleteAccount",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.admin.disableAccountInvites",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.admin.disableInviteCodes",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.admin.enableAccountInvites",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.admin.getAccountInfo",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.admin.getAccountInfos",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.admin.getInviteCodes",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.admin.getSubjectStatus",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.admin.searchAccounts",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.admin.sendEmail",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.admin.updateAccountEmail",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.admin.updateAccountHandle",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.admin.updateAccountPassword",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.admin.updateAccountSigningKey",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.admin.updateSubjectStatus",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.identity.getRecommendedDidCredentials",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.identity.refreshIdentity",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.identity.requestPlcOperationSignature",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.identity.resolveDid",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.identity.resolveHandle",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.identity.resolveIdentity",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.identity.signPlcOperation",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.identity.submitPlcOperation",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.identity.updateHandle",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.label.queryLabels",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.label.record",
+      "type": "record",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.label.subscribeLabels",
-      "type": "subscription"
+      "type": "subscription",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.lexicon.resolveLexicon",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.lexicon.schema",
-      "type": "record"
+      "type": "record",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.managedspace.checkAccess",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.memberspace.listMembers",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.memberspace.member",
+      "type": "record",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.memberspace.putMembers",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.memberspace.removeMembers",
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.moderation.createReport",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.repo.applyWrites",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.repo.createRecord",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.repo.deleteRecord",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.repo.describeRepo",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.repo.getRecord",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.repo.importRepo",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.repo.listMissingBlobs",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.repo.listRecords",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.repo.putRecord",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.repo.uploadBlob",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.activateAccount",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.checkAccountStatus",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.confirmEmail",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.createAccount",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.createAppPassword",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.createInviteCode",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.createInviteCodes",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.createSession",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.deactivateAccount",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.deleteAccount",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.deleteSession",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.describeServer",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.getAccountInviteCodes",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.getServiceAuth",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.getSession",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.listAppPasswords",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.refreshSession",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.requestAccountDelete",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.requestEmailConfirmation",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.requestEmailUpdate",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.requestPasswordReset",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.server.reserveKemKey",
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.reserveSigningKey",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.resetPassword",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.revokeAppPassword",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.server.updateEmail",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.applyWrites",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.authorizeSpaceSync",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.clearRecords",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.confirmRegistration",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.createRecord",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.createSpace",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.deleteRecord",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.deleteSpace",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.exportSpaceMeta",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.getBlob",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.getDelegationToken",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.getLatestCommit",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.getRecord",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.getRepo",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.getSpace",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.importRepo",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.importSpaceMeta",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.listBlobs",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.listRecords",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.listRepoOps",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.listSpaces",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.listWriters",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.notifyCredentialsRevoked",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.notifyRepoUpdate",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.notifySpaceUpdate",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.policy",
+      "type": "record",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.putRecord",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.removeWriter",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "com.atproto.space.updateSpace",
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.sync.getBlob",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.sync.getBlocks",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.sync.getCheckout",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.sync.getHead",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.sync.getHostStatus",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.sync.getLatestCommit",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.sync.getRecord",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.sync.getRepo",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.sync.getRepoStatus",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.sync.listBlobs",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.sync.listHosts",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.sync.listRepos",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.sync.listReposByCollection",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.sync.notifyOfUpdate",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.sync.requestCrawl",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.sync.subscribeRepos",
-      "type": "subscription"
+      "type": "subscription",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.temp.addReservedHandle",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.temp.checkHandleAvailability",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.temp.checkSignupQueue",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.temp.dereferenceScope",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.temp.fetchLabels",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.temp.requestPhoneVerification",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "com.atproto.temp.revokeAccountCredentials",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
-      "id": "com.germnetwork.declaration",
-      "type": "record"
+      "id": "network.bsky.jetstream.getBlock",
+      "type": "query",
+      "repo": "bsky"
     },
     {
-      "id": "internal.bsky.actor.getProfiles",
-      "type": "query"
+      "id": "network.bsky.jetstream.getImportStatus",
+      "type": "query",
+      "repo": "bsky"
     },
     {
-      "id": "site.standard.document",
-      "type": "record"
+      "id": "network.bsky.jetstream.getSegment",
+      "type": "query",
+      "repo": "bsky"
     },
     {
-      "id": "site.standard.graph.recommend",
-      "type": "record"
+      "id": "network.bsky.jetstream.getZstdDictionary",
+      "type": "query",
+      "repo": "bsky"
     },
     {
-      "id": "site.standard.graph.subscription",
-      "type": "record"
+      "id": "network.bsky.jetstream.importTimestamps",
+      "type": "procedure",
+      "repo": "bsky"
     },
     {
-      "id": "site.standard.publication",
-      "type": "record"
+      "id": "network.bsky.jetstream.listSegments",
+      "type": "query",
+      "repo": "bsky"
     },
     {
-      "id": "site.standard.theme.basic",
-      "type": "record"
+      "id": "network.bsky.jetstream.planSnapshot",
+      "type": "procedure",
+      "repo": "bsky"
+    },
+    {
+      "id": "network.bsky.jetstream.subscribeEvents",
+      "type": "subscription",
+      "repo": "bsky"
     },
     {
       "id": "tools.ozone.communication.createTemplate",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.communication.deleteTemplate",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.communication.listTemplates",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.communication.updateTemplate",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.hosting.getAccountHistory",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.inbox.ackPushNotifications",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.inbox.appealActionedSubject",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.inbox.claimPushNotifications",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.inbox.getAccountStatus",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.inbox.getActionedSubject",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.inbox.getNotificationPreferences",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.inbox.getPushPreference",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.inbox.getReport",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.inbox.getUnreadCount",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.inbox.listActionedSubjects",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.inbox.listNotifications",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.inbox.listReports",
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.inbox.putNotificationPreferences",
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.inbox.updateSeen",
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.moderation.cancelScheduledActions",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.moderation.emitEvent",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.moderation.emitEvents",
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.moderation.getAccountPreferences",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.moderation.getAccountTimeline",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.moderation.getEvent",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.moderation.getRecord",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.moderation.getRecords",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.moderation.getRepo",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.moderation.getReporterStats",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.moderation.getRepos",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.moderation.getSubjects",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.moderation.listScheduledActions",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.moderation.queryEvents",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.moderation.queryStatuses",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.moderation.scheduleAction",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.moderation.searchRepos",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.queue.assignModerator",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.queue.createQueue",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.queue.deleteQueue",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.queue.getAssignments",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.queue.listQueues",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.queue.routeReports",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.queue.unassignModerator",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.queue.updateQueue",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.report.assignModerator",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.report.closeReports",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.report.createActivity",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.report.getAssignments",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.report.getHistoricalStats",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.report.getLatestReport",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.report.getLiveStats",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.report.getReport",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.report.getStatGroupDetails",
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.report.listActivities",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.report.queryActivities",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.report.queryModeratorActivity",
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.report.queryReports",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.report.reassignQueue",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.report.refreshStats",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.report.unassignModerator",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.safelink.addRule",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.safelink.queryEvents",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.safelink.queryRules",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.safelink.removeRule",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.safelink.syncSource",
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.safelink.updateRule",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.server.getCapabilities",
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.server.getConfig",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.set.addValues",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.set.deleteSet",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.set.deleteValues",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.set.getValues",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.set.querySets",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.set.upsertSet",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.setting.listOptions",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.setting.removeOptions",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.setting.upsertOption",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.signature.findCorrelation",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.signature.findRelatedAccounts",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.signature.searchAccounts",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.team.addMember",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.team.deleteMember",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.team.listMembers",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
+    },
+    {
+      "id": "tools.ozone.team.listOnlineMembers",
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.team.updateMember",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.verification.grantVerifications",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.verification.listVerifications",
-      "type": "query"
+      "type": "query",
+      "repo": "atproto"
     },
     {
       "id": "tools.ozone.verification.revokeVerifications",
-      "type": "procedure"
+      "type": "procedure",
+      "repo": "atproto"
     }
   ]
 }

@@ -1314,6 +1314,8 @@ let test_leftover_feed_notification _ =
                           {
                             item = Some uri;
                             event = Some "app.bsky.feed.defs#interactionLike";
+                            view_context = None;
+                            payload = None;
                             feed_context = None;
                             req_id = None;
                           };

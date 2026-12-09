@@ -27,9 +27,9 @@ package does **not** provide:
 
 `Chat`, `Video`, `Contact`, `Notification.register_push`, and `Repo_sync` are **clients** (or an indexer toolkit). OAuth still requires the application to host `client-metadata.json`.
 
-`Lt_hash`, `At_uri.Space`, `Space_commit`, `Space_credential`, `Space_mac`, `Space_xrpc`, `Space_sync`, and `Oauth_scope.Space` are **experimental** clients for permissioned data as merged in [bluesky-social/atproto#6031](https://github.com/bluesky-social/atproto/pull/6031) (proposal [0016](https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md)). Their wire formats are checked against that commit's vectors; spaces NSIDs are tracked in `lexicons/space-nsids.json`, not the global pin. Space unit tests are offline (in-process fake host). `test/test_space_live.ml` runs against the official PDS as space host from `scripts/local-spaces.sh` (`make test-spaces`, CI `local-spaces`) and skips unless `ATP_SPACE_LOCAL=1`.
+`Lt_hash`, `At_uri.Space`, `Space_commit`, `Space_credential`, `Space_mac`, `Space_xrpc`, `Space_sync`, and `Oauth_scope.Space` are **experimental** clients for permissioned data as merged in [bluesky-social/atproto#6031](https://github.com/bluesky-social/atproto/pull/6031) (proposal [0016](https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md)). Their wire formats are checked against that commit's vectors, and the spaces NSIDs are part of the official pin. Space unit tests are offline (in-process fake host). `test/test_space_live.ml` runs against the official PDS as space host from `scripts/local-spaces.sh` (`make test-spaces`, CI `local-spaces`) and skips unless `ATP_SPACE_LOCAL=1`.
 
-Official lexicons are pinned at `f0d4877a`. Do not bump that pin in a docs change.
+Official lexicons are pinned in `lexicons/official-nsids.json`: bluesky-social/atproto at `ba4721bc` (`com.atproto`, `tools.ozone`) and bluesky-social/bsky at `cfaf2d9b` (`app.bsky`, `chat.bsky`, `network.bsky`). Do not bump those pins in a docs change.
 
 ## Where to look
 

@@ -60,6 +60,20 @@ let test_parse_v2_commit _ =
         (Jetstream.record_uri c)
   | _ -> OUnit2.assert_failure "expected v2 commit"
 
+let test_parse_v2_witnessed_at _ =
+  let json =
+    Yojson.Safe.from_string
+      {|{"$type":"message","payload":{"$type":"network.bsky.jetstream.subscribeEvents#account","did":"did:plc:abc123xyz0001112223333","seq":7,"time":"2026-01-01T00:00:00.000000Z","witnessedAt":"2026-01-01T00:00:01.000002Z","account":{"active":false,"status":"takendown"}}}|}
+  in
+  (match Jetstream.parse_event json with
+  | `Account a ->
+      OUnit2.assert_equal (Some "2026-01-01T00:00:01.000002Z") a.witnessed_at;
+      OUnit2.assert_equal (Some "takendown") a.status
+  | _ -> OUnit2.assert_failure "expected v2 account");
+  match Jetstream.parse_event v2_commit_json with
+  | `Commit c -> OUnit2.assert_equal None c.witnessed_at
+  | _ -> OUnit2.assert_failure "expected v2 commit"
+
 let test_parse_v1_commit _ =
   match Jetstream.parse_event v1_commit_json with
   | `Commit c ->
@@ -326,14 +340,10 @@ let test_replay_planner _ =
   in
   OUnit2.assert_equal 1 (List.length listed.segments);
   OUnit2.assert_equal (Some 2569479) (List.hd listed.segments).event_count;
-  OUnit2.assert_bool "backfill URL"
-    (let u = Jetstream.plan_backfill_url () in
-     let needle = "planBackfill" in
-     let rec contains i =
-       i + String.length needle <= String.length u
-       && (String.sub u i (String.length needle) = needle || contains (i + 1))
-     in
-     contains 0);
+  OUnit2.assert_equal
+    ~printer:(fun x -> x)
+    "https://jetstream.us-west.bsky.network/xrpc/network.bsky.jetstream.getBlock?segment=seg_000000002a.jss&blockIndex=3"
+    (Jetstream.get_block_url ~name:"seg_000000002a.jss" ~index:3 ());
   OUnit2.assert_bool "delete folds"
     (Jetstream.fold_removes_records
        (Jetstream.parse_event
@@ -759,7 +769,17 @@ let test_jss_header_and_columnar _ =
   (match row_to_event got with
   | `Commit c ->
       OUnit2.assert_equal ~printer:(fun x -> x) "create" c.operation;
-      OUnit2.assert_equal ~printer:(fun x -> x) row.rkey c.rkey
+      OUnit2.assert_equal ~printer:(fun x -> x) row.rkey c.rkey;
+      OUnit2.assert_equal
+        ~printer:(function Some s -> s | None -> "None")
+        (Some "2023-11-14T22:13:20.000000Z") c.witnessed_at
+  | _ -> OUnit2.assert_failure "expected commit event");
+  (* Microseconds survive (a float of the whole value would round). *)
+  (match row_to_event { got with witnessed_at = 1_700_000_000_123_457L } with
+  | `Commit c ->
+      OUnit2.assert_equal
+        ~printer:(fun x -> x)
+        "2023-11-14T22:13:20.123457Z" c.time
   | _ -> OUnit2.assert_failure "expected commit event");
   let empty = decode_columnar (encode_columnar []) in
   OUnit2.assert_equal 0 (List.length empty);
@@ -783,6 +803,7 @@ let suite =
   "jetstream"
   >::: [
          "test_parse_v2_commit" >:: test_parse_v2_commit;
+         "test_parse_v2_witnessed_at" >:: test_parse_v2_witnessed_at;
          "test_parse_v1_commit" >:: test_parse_v1_commit;
          "test_parse_v2_identity" >:: test_parse_v2_identity;
          "test_subscribe_url_filters" >:: test_subscribe_url_filters;

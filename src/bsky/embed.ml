@@ -69,14 +69,153 @@ module Embed = struct
     source : ext_view_source option;
   }
 
+  type aspect_ratio = { width : int; height : int }
+
+  (* app.bsky.embed.external#view [data] union members. Profile previews
+     (app.bsky.actor.defs#profileViewBasic) use [associated_profile];
+     [original] keeps the raw object for round-trips and unmodelled fields. *)
+
+  type ext_view_article_publication_theme = {
+    background : string option;
+    foreground : string option;
+    accent : string option;
+    accent_foreground : string option;
+  }
+  (** [app.bsky.embed.external#viewArticlePublicationTheme]: hex colors. *)
+
+  type ext_view_article_publication_viewer_state = {
+    subscription : string option;
+    known_subscribers : associated_profile list;
+    known_subscriber_count : int option;
+  }
+  (** [app.bsky.embed.external#viewArticlePublicationViewerState]. *)
+
+  type ext_view_article_publication = {
+    provider_id : string option;
+    uri : string;
+    title : string;
+    description : string;
+    created_at : string option;
+    updated_at : string option;
+    labels : string list option;
+    associated_refs : strong_ref list;
+    associated_profiles : associated_profile list;
+    logo : string option;
+    image : string option;
+    theme : ext_view_article_publication_theme option;
+    viewer : ext_view_article_publication_viewer_state option;
+    subscription_count : int option;
+    subscribers : associated_profile list;
+    original : Yojson.Safe.t;
+  }
+  (** [app.bsky.embed.external#viewArticlePublication]. *)
+
+  type ext_view_article_viewer_state = {
+    like : string option;
+    known_likers : associated_profile list;
+    known_liker_count : int option;
+  }
+  (** [app.bsky.embed.external#viewArticleViewerState]. *)
+
+  type ext_view_gallery_viewer_state = ext_view_article_viewer_state
+  (** [app.bsky.embed.external#viewGalleryViewerState] (same shape as
+      {!ext_view_article_viewer_state}). *)
+
+  type ext_view_article = {
+    provider_id : string option;
+    uri : string;
+    title : string;
+    description : string;
+    created_at : string option;
+    updated_at : string option;
+    labels : string list option;
+    associated_refs : strong_ref list;
+    associated_profiles : associated_profile list;
+    image : string option;
+    publisher : ext_view_article_publication option;
+    reading_time : int option;
+    viewer : ext_view_article_viewer_state option;
+    like_count : int option;
+    likers : associated_profile list;
+    original : Yojson.Safe.t;
+  }
+  (** [app.bsky.embed.external#viewArticle]. *)
+
+  type ext_view_gallery_image = {
+    thumbnail : string;
+    fullsize : string;
+    alt : string option;
+    aspect_ratio : aspect_ratio option;
+  }
+  (** [app.bsky.embed.external#viewGalleryImage]. *)
+
+  type ext_view_gallery_item =
+    [ `ViewGalleryImage of ext_view_gallery_image | `Unknown of Yojson.Safe.t ]
+  (** Open union item of [app.bsky.embed.external#viewGallery] [items]. *)
+
+  type ext_view_gallery = {
+    provider_id : string option;
+    uri : string;
+    title : string;
+    description : string;
+    created_at : string option;
+    updated_at : string option;
+    labels : string list option;
+    associated_refs : strong_ref list;
+    associated_profiles : associated_profile list;
+    items : ext_view_gallery_item list;
+    photo_count : int option;
+    viewer : ext_view_gallery_viewer_state option;
+    like_count : int option;
+    likers : associated_profile list;
+    original : Yojson.Safe.t;
+  }
+  (** [app.bsky.embed.external#viewGallery]. *)
+
+  type ext_view_livestream = {
+    provider_id : string option;
+    uri : string;
+    title : string;
+    description : string;
+    created_at : string option;
+    updated_at : string option;
+    labels : string list option;
+    associated_refs : strong_ref list;
+    associated_profiles : associated_profile list;
+    image : string option;
+    active : bool;
+    started_at : string option;
+    ended_at : string option;
+    last_seen_at : string option;
+    original : Yojson.Safe.t;
+  }
+  (** [app.bsky.embed.external#viewLivestream]. *)
+
+  type ext_view_data =
+    [ `ViewArticle of ext_view_article
+    | `ViewArticlePublication of ext_view_article_publication
+    | `ViewGallery of ext_view_gallery
+    | `ViewLivestream of ext_view_livestream
+    | `Unknown of Yojson.Safe.t ]
+  (** [data] union on [app.bsky.embed.external#view] and
+      [app.bsky.embed.getEmbedExternalView] output. Unrecognised [$type]s
+      land in [`Unknown]. *)
+
   type image_data = { alt : string; image : image }
   type image_view = { thumb : string; fullsize : string; alt : string }
   type image_embed = { embed_type : string; images : image_data list }
   type image_view_embed = { embed_type : string; images : image_view list }
   type ext_embed = { embed_type : string; ext : ext }
-  type ext_view_embed = { embed_type : string; ext : ext_view }
+
+  type ext_view_embed = {
+    embed_type : string;
+    ext : ext_view;
+    data : ext_view_data option;
+  }
+  (** [app.bsky.embed.external#view]: [ext] is [external]; [data] is the
+      optional modality-specific hydration. *)
+
   type record_embed = { embed_type : string; record : strong_ref }
-  type aspect_ratio = { width : int; height : int }
 
   type video_blob = {
     cid : string;
@@ -176,8 +315,11 @@ module Embed = struct
     repost_count : int option;
     like_count : int option;
     quote_count : int option;
+    op_thread_post_index : int option;
+    op_thread_post_count : int option;
     embeds : embed list;
     indexed_at : string;
+    edited_at : string option;
   }
 
   and record_view_union =
@@ -208,9 +350,16 @@ module Embed = struct
 
   type embed_external_view = {
     view : ext_view_embed option;
+    data : ext_view_data option;
     associated_refs : strong_ref list;
     associated_records : Yojson.Safe.t list;
+    unverified_associated_refs : strong_ref list;
+    unverified_associated_records : Yojson.Safe.t list;
   }
+  (** [app.bsky.embed.getEmbedExternalView] output. [view] is the legacy
+      Standard.site view; [data] is preferred. The [unverified_*] lists are
+      only set when URL validation failed and must not be written to a
+      post. *)
 
   let string_member json field =
     match Yojson.Safe.Util.member field json with `String s -> s | _ -> ""
@@ -308,6 +457,194 @@ module Embed = struct
       display_name = string_opt json "displayName";
     }
 
+  let parse_aspect_ratio json : aspect_ratio option =
+    match json with
+    | `Assoc _ ->
+        let w = int_member json "width" in
+        let h = int_member json "height" in
+        if w = 0 && h = 0 then None else Some { width = w; height = h }
+    | _ -> None
+
+  let parse_profile_list json field : associated_profile list =
+    match Yojson.Safe.Util.member field json with
+    | `List xs -> List.map parse_associated_profile xs
+    | _ -> []
+
+  let parse_ext_view_article_publication_theme json :
+      ext_view_article_publication_theme option =
+    match json with
+    | `Assoc _ ->
+        Some
+          {
+            background = string_opt json "background";
+            foreground = string_opt json "foreground";
+            accent = string_opt json "accent";
+            accent_foreground = string_opt json "accentForeground";
+          }
+    | _ -> None
+
+  let parse_ext_view_article_publication_viewer_state json :
+      ext_view_article_publication_viewer_state option =
+    match json with
+    | `Assoc _ ->
+        Some
+          {
+            subscription = string_opt json "subscription";
+            known_subscribers = parse_profile_list json "knownSubscribers";
+            known_subscriber_count = int_opt json "knownSubscriberCount";
+          }
+    | _ -> None
+
+  let parse_ext_view_article_viewer_state json :
+      ext_view_article_viewer_state option =
+    match json with
+    | `Assoc _ ->
+        Some
+          {
+            like = string_opt json "like";
+            known_likers = parse_profile_list json "knownLikers";
+            known_liker_count = int_opt json "knownLikerCount";
+          }
+    | _ -> None
+
+  let parse_ext_view_article_publication json : ext_view_article_publication =
+    let member field = Yojson.Safe.Util.member field json in
+    {
+      provider_id = string_opt json "providerId";
+      uri = string_member json "uri";
+      title = string_member json "title";
+      description = string_member json "description";
+      created_at = string_opt json "createdAt";
+      updated_at = string_opt json "updatedAt";
+      labels = Label.Label.parse_label_values (member "labels");
+      associated_refs = parse_strong_ref_list json;
+      associated_profiles = parse_profile_list json "associatedProfiles";
+      logo = string_opt json "logo";
+      image = string_opt json "image";
+      theme = parse_ext_view_article_publication_theme (member "theme");
+      viewer = parse_ext_view_article_publication_viewer_state (member "viewer");
+      subscription_count = int_opt json "subscriptionCount";
+      subscribers = parse_profile_list json "subscribers";
+      original = json;
+    }
+
+  let parse_ext_view_article json : ext_view_article =
+    let member field = Yojson.Safe.Util.member field json in
+    {
+      provider_id = string_opt json "providerId";
+      uri = string_member json "uri";
+      title = string_member json "title";
+      description = string_member json "description";
+      created_at = string_opt json "createdAt";
+      updated_at = string_opt json "updatedAt";
+      labels = Label.Label.parse_label_values (member "labels");
+      associated_refs = parse_strong_ref_list json;
+      associated_profiles = parse_profile_list json "associatedProfiles";
+      image = string_opt json "image";
+      publisher =
+        (match member "publisher" with
+        | `Assoc _ as p -> Some (parse_ext_view_article_publication p)
+        | _ -> None);
+      reading_time = int_opt json "readingTime";
+      viewer = parse_ext_view_article_viewer_state (member "viewer");
+      like_count = int_opt json "likeCount";
+      likers = parse_profile_list json "likers";
+      original = json;
+    }
+
+  let parse_ext_view_gallery_image json : ext_view_gallery_image =
+    {
+      thumbnail = string_member json "thumbnail";
+      fullsize = string_member json "fullsize";
+      alt = string_opt json "alt";
+      aspect_ratio =
+        parse_aspect_ratio (Yojson.Safe.Util.member "aspectRatio" json);
+    }
+
+  let parse_ext_view_gallery_item json : ext_view_gallery_item =
+    match json with
+    | `Assoc _ -> (
+        match Yojson.Safe.Util.member "$type" json with
+        | `String "app.bsky.embed.external#viewGalleryImage" ->
+            `ViewGalleryImage (parse_ext_view_gallery_image json)
+        | `Null when string_opt json "fullsize" <> None ->
+            `ViewGalleryImage (parse_ext_view_gallery_image json)
+        | _ -> `Unknown json)
+    | _ -> `Unknown json
+
+  let parse_ext_view_gallery json : ext_view_gallery =
+    let member field = Yojson.Safe.Util.member field json in
+    {
+      provider_id = string_opt json "providerId";
+      uri = string_member json "uri";
+      title = string_member json "title";
+      description = string_member json "description";
+      created_at = string_opt json "createdAt";
+      updated_at = string_opt json "updatedAt";
+      labels = Label.Label.parse_label_values (member "labels");
+      associated_refs = parse_strong_ref_list json;
+      associated_profiles = parse_profile_list json "associatedProfiles";
+      items =
+        (match member "items" with
+        | `List xs -> List.map parse_ext_view_gallery_item xs
+        | _ -> []);
+      photo_count = int_opt json "photoCount";
+      viewer = parse_ext_view_article_viewer_state (member "viewer");
+      like_count = int_opt json "likeCount";
+      likers = parse_profile_list json "likers";
+      original = json;
+    }
+
+  let parse_ext_view_livestream json : ext_view_livestream =
+    let member field = Yojson.Safe.Util.member field json in
+    {
+      provider_id = string_opt json "providerId";
+      uri = string_member json "uri";
+      title = string_member json "title";
+      description = string_member json "description";
+      created_at = string_opt json "createdAt";
+      updated_at = string_opt json "updatedAt";
+      labels = Label.Label.parse_label_values (member "labels");
+      associated_refs = parse_strong_ref_list json;
+      associated_profiles = parse_profile_list json "associatedProfiles";
+      image = string_opt json "image";
+      active = (match member "active" with `Bool b -> b | _ -> false);
+      started_at = string_opt json "startedAt";
+      ended_at = string_opt json "endedAt";
+      last_seen_at = string_opt json "lastSeenAt";
+      original = json;
+    }
+
+  (** Parse one [app.bsky.embed.external#view] [data] union member by
+      [$type]; unrecognised members become [`Unknown]. *)
+  let parse_ext_view_data json : ext_view_data =
+    match json with
+    | `Assoc _ -> (
+        match string_member json "$type" with
+        | "app.bsky.embed.external#viewArticle" ->
+            `ViewArticle (parse_ext_view_article json)
+        | "app.bsky.embed.external#viewArticlePublication" ->
+            `ViewArticlePublication (parse_ext_view_article_publication json)
+        | "app.bsky.embed.external#viewGallery" ->
+            `ViewGallery (parse_ext_view_gallery json)
+        | "app.bsky.embed.external#viewLivestream" ->
+            `ViewLivestream (parse_ext_view_livestream json)
+        | _ -> `Unknown json)
+    | _ -> `Unknown json
+
+  let parse_ext_view_data_opt json : ext_view_data option =
+    match Yojson.Safe.Util.member "data" json with
+    | `Assoc _ as d -> Some (parse_ext_view_data d)
+    | _ -> None
+
+  let ext_view_data_to_json (d : ext_view_data) : Yojson.Safe.t =
+    match d with
+    | `ViewArticle a -> a.original
+    | `ViewArticlePublication p -> p.original
+    | `ViewGallery g -> g.original
+    | `ViewLivestream l -> l.original
+    | `Unknown json -> json
+
   let parse_ext json : ext =
     let open Yojson.Safe.Util in
     let uri = string_member json "uri" in
@@ -351,7 +688,7 @@ module Embed = struct
     let open Yojson.Safe.Util in
     let embed_type = string_member json "$type" in
     let ext = json |> member "external" |> parse_ext_view in
-    { embed_type; ext }
+    { embed_type; ext; data = parse_ext_view_data_opt json }
 
   let parse_image_data json : image_data =
     let open Yojson.Safe.Util in
@@ -404,14 +741,6 @@ module Embed = struct
       | _ -> parse_strong_ref json
     in
     { embed_type; record }
-
-  let parse_aspect_ratio json : aspect_ratio option =
-    match json with
-    | `Assoc _ ->
-        let w = int_member json "width" in
-        let h = int_member json "height" in
-        if w = 0 && h = 0 then None else Some { width = w; height = h }
-    | _ -> None
 
   let parse_video_blob json : video_blob =
     let open Yojson.Safe.Util in
@@ -569,11 +898,14 @@ module Embed = struct
         (match json |> member "likeCount" with `Int n -> Some n | _ -> None);
       quote_count =
         (match json |> member "quoteCount" with `Int n -> Some n | _ -> None);
+      op_thread_post_index = int_opt json "opThreadPostIndex";
+      op_thread_post_count = int_opt json "opThreadPostCount";
       embeds =
         (match json |> member "embeds" with
         | `List xs -> List.map parse_embed xs
         | _ -> []);
       indexed_at = string_member json "indexedAt";
+      edited_at = string_opt json "editedAt";
     }
 
   and parse_record_view_union json : record_view_union =
@@ -873,10 +1205,14 @@ module Embed = struct
           | None -> []
         in
         `Assoc
-          [
-            ("$type", `String "app.bsky.embed.external#view");
-            ("external", `Assoc ext_fields);
-          ]
+          ([
+             ("$type", `String "app.bsky.embed.external#view");
+             ("external", `Assoc ext_fields);
+           ]
+          @
+          match e.data with
+          | Some d -> [ ("data", ext_view_data_to_json d) ]
+          | None -> [])
     | `Record (e : record_embed) ->
         `Assoc
           [
@@ -1035,6 +1371,15 @@ module Embed = struct
             ("value", v.value);
             ("indexedAt", `String v.indexed_at);
           ]
+          @ (match v.edited_at with
+            | Some t -> [ ("editedAt", `String t) ]
+            | None -> [])
+          @ (match v.op_thread_post_index with
+            | Some n -> [ ("opThreadPostIndex", `Int n) ]
+            | None -> [])
+          @ (match v.op_thread_post_count with
+            | Some n -> [ ("opThreadPostCount", `Int n) ]
+            | None -> [])
           @ (match v.author_did with
             | Some did ->
                 [
@@ -1085,26 +1430,40 @@ module Embed = struct
 
   let parse_embed_external_view json : embed_external_view =
     let open Yojson.Safe.Util in
+    let refs field =
+      match json |> member field with
+      | `List xs -> List.map parse_strong_ref xs
+      | _ -> []
+    in
+    let records field =
+      match json |> member field with `List xs -> xs | _ -> []
+    in
     {
       view =
         (match json |> member "view" with
         | `Assoc _ as v -> Some (parse_ext_view_embed v)
         | _ -> None);
-      associated_refs =
-        (match json |> member "associatedRefs" with
-        | `List xs -> List.map parse_strong_ref xs
-        | _ -> []);
-      associated_records =
-        (match json |> member "associatedRecords" with
-        | `List xs -> xs
-        | _ -> []);
+      data = parse_ext_view_data_opt json;
+      associated_refs = refs "associatedRefs";
+      associated_records = records "associatedRecords";
+      unverified_associated_refs = refs "unverifiedAssociatedRefs";
+      unverified_associated_records = records "unverifiedAssociatedRecords";
     }
 
+  (** Query-string pairs for [app.bsky.embed.getEmbedExternalView]: required
+      [url], optional [canonicalUri] (takes precedence server-side), and the
+      legacy repeated [uris]. *)
+  let get_embed_external_view_body ~url ?canonical_uri ?(uris = []) () :
+      (string * string) list =
+    (("url", url) :: Client.Client.opt_pair "canonicalUri" canonical_uri)
+    @ Client.Client.repeat_param "uris" uris
+
   (** External embed view via [app.bsky.embed.getEmbedExternalView]. GET hop
-      for [url] plus [uris]. *)
-  let get_embed_external_view ?session ?host ~url ~uris () : embed_external_view
-      =
+      for [url] plus [canonical_uri] (preferred) or legacy [uris]. Works
+      without a session against public AppView. *)
+  let get_embed_external_view ?session ?host ~url ?canonical_uri ?(uris = []) ()
+      : embed_external_view =
     Client.Client.get_json ?session ?host "app.bsky.embed.getEmbedExternalView"
-      (("url", url) :: Client.Client.repeat_param "uris" uris)
+      (get_embed_external_view_body ~url ?canonical_uri ~uris ())
     |> parse_embed_external_view
 end

@@ -276,9 +276,54 @@ let test_parse_record_view _ =
       match e.record with
       | `ViewRecord v ->
           OUnit2.assert_equal (Some 4) v.like_count;
-          OUnit2.assert_equal (Some "alice.test") v.author_handle
+          OUnit2.assert_equal (Some "alice.test") v.author_handle;
+          (* Old-shape viewRecord: new optional fields stay None. *)
+          OUnit2.assert_equal None v.edited_at;
+          OUnit2.assert_equal None v.op_thread_post_index;
+          OUnit2.assert_equal None v.op_thread_post_count
       | _ -> OUnit2.assert_failure "expected viewRecord")
   | _ -> OUnit2.assert_failure "expected record view"
+
+let test_parse_record_view_edited _ =
+  let json =
+    `Assoc
+      [
+        ("$type", `String "app.bsky.embed.record#view");
+        ( "record",
+          `Assoc
+            [
+              ("$type", `String "app.bsky.embed.record#viewRecord");
+              ( "uri",
+                `String "at://did:plc:alice/app.bsky.feed.post/3jzfcijpj2z2a" );
+              ("cid", `String "bafyreihdummy000000000000000000000000000000000");
+              ( "author",
+                `Assoc
+                  [
+                    ("did", `String "did:plc:alice000111222333444555666");
+                    ("handle", `String "alice.test");
+                  ] );
+              ("value", `Assoc [ ("text", `String "quoted, edited") ]);
+              ("opThreadPostIndex", `Int 2);
+              ("opThreadPostCount", `Int 5);
+              ("indexedAt", `String "2024-01-01T00:00:00.000Z");
+              ("editedAt", `String "2026-11-01T00:00:00.000Z");
+            ] );
+      ]
+  in
+  let check (e : Embed.embed) =
+    match e with
+    | `RecordView { record = `ViewRecord v; _ } ->
+        OUnit2.assert_equal (Some "2026-11-01T00:00:00.000Z") v.edited_at;
+        OUnit2.assert_equal (Some 2) v.op_thread_post_index;
+        OUnit2.assert_equal (Some 5) v.op_thread_post_count;
+        OUnit2.assert_equal
+          ~printer:(fun x -> x)
+          "2024-01-01T00:00:00.000Z" v.indexed_at
+    | _ -> OUnit2.assert_failure "expected record view with viewRecord"
+  in
+  let parsed = Embed.parse_embed json in
+  check parsed;
+  check (Embed.parse_embed (Embed.embed_to_json parsed))
 
 let test_parse_record_view_not_found _ =
   let json =
@@ -398,8 +443,13 @@ let test_parse_embed_external_view _ =
   in
   let v = Embed.parse_embed_external_view json in
   OUnit2.assert_equal 1 (List.length v.associated_refs);
+  (* Old-shape response: no data / unverified fields. *)
+  OUnit2.assert_bool "no data" (v.data = None);
+  OUnit2.assert_equal 0 (List.length v.unverified_associated_refs);
+  OUnit2.assert_equal 0 (List.length v.unverified_associated_records);
   match v.view with
   | Some e -> (
+      OUnit2.assert_bool "no view data" (e.data = None);
       OUnit2.assert_equal ~printer:(fun x -> x) "https://atproto.com" e.ext.uri;
       OUnit2.assert_equal (Some 8) e.ext.reading_time;
       OUnit2.assert_equal 1 (List.length e.ext.associated_profiles);
@@ -414,6 +464,276 @@ let test_parse_embed_external_view _ =
           | None -> OUnit2.assert_failure "expected theme")
       | None -> OUnit2.assert_failure "expected source")
   | None -> OUnit2.assert_failure "expected view"
+
+let profile did handle =
+  `Assoc [ ("did", `String did); ("handle", `String handle) ]
+
+let strong_ref uri =
+  `Assoc
+    [
+      ("uri", `String uri);
+      ("cid", `String "bafyreihdummy000000000000000000000000000000000");
+    ]
+
+let publication_json =
+  `Assoc
+    [
+      ("$type", `String "app.bsky.embed.external#viewArticlePublication");
+      ("providerId", `String "pckt.blog");
+      ("uri", `String "https://pckt.blog/alice");
+      ("title", `String "Alice's Blog");
+      ("description", `String "notes");
+      ("logo", `String "https://cdn.example/logo.png");
+      ( "theme",
+        `Assoc
+          [ ("background", `String "#ffffff"); ("accent", `String "#0066ff") ]
+      );
+      ( "viewer",
+        `Assoc
+          [
+            ( "subscription",
+              `String "at://did:plc:bob/site.standard.graph.subscription/1" );
+            ("knownSubscribers", `List [ profile "did:plc:carol" "carol.test" ]);
+            ("knownSubscriberCount", `Int 7);
+          ] );
+      ("subscriptionCount", `Int 42);
+      ("subscribers", `List [ profile "did:plc:dave" "dave.test" ]);
+    ]
+
+let article_json =
+  `Assoc
+    [
+      ("$type", `String "app.bsky.embed.external#viewArticle");
+      ("providerId", `String "pckt.blog");
+      ("uri", `String "https://pckt.blog/alice/post-1");
+      ("title", `String "Post one");
+      ("description", `String "first post");
+      ("createdAt", `String "2026-10-01T00:00:00.000Z");
+      ( "associatedRefs",
+        `List [ strong_ref "at://did:plc:alice/site.standard.document/1" ] );
+      ("associatedProfiles", `List [ profile "did:plc:alice" "alice.test" ]);
+      ("image", `String "https://cdn.example/cover.jpg");
+      ("publisher", publication_json);
+      ("readingTime", `Int 4);
+      ( "viewer",
+        `Assoc
+          [
+            ("like", `String "at://did:plc:bob/site.standard.graph.recommend/1");
+            ("knownLikers", `List [ profile "did:plc:carol" "carol.test" ]);
+            ("knownLikerCount", `Int 3);
+          ] );
+      ("likeCount", `Int 9);
+      ("likers", `List [ profile "did:plc:erin" "erin.test" ]);
+    ]
+
+let check_article (a : Embed.ext_view_article) =
+  OUnit2.assert_equal (Some "pckt.blog") a.provider_id;
+  OUnit2.assert_equal ~printer:(fun x -> x) "Post one" a.title;
+  OUnit2.assert_equal (Some "2026-10-01T00:00:00.000Z") a.created_at;
+  OUnit2.assert_equal 1 (List.length a.associated_refs);
+  OUnit2.assert_equal 1 (List.length a.associated_profiles);
+  OUnit2.assert_equal (Some 4) a.reading_time;
+  OUnit2.assert_equal (Some 9) a.like_count;
+  OUnit2.assert_equal 1 (List.length a.likers);
+  (match a.viewer with
+  | Some vs ->
+      OUnit2.assert_equal
+        (Some "at://did:plc:bob/site.standard.graph.recommend/1") vs.like;
+      OUnit2.assert_equal (Some 3) vs.known_liker_count;
+      OUnit2.assert_equal
+        ~printer:(fun x -> x)
+        "carol.test" (List.hd vs.known_likers).handle
+  | None -> OUnit2.assert_failure "expected article viewer");
+  match a.publisher with
+  | Some p -> (
+      OUnit2.assert_equal (Some "https://cdn.example/logo.png") p.logo;
+      OUnit2.assert_equal (Some 42) p.subscription_count;
+      OUnit2.assert_equal 1 (List.length p.subscribers);
+      (match p.theme with
+      | Some t ->
+          OUnit2.assert_equal (Some "#ffffff") t.background;
+          OUnit2.assert_equal (Some "#0066ff") t.accent;
+          OUnit2.assert_equal None t.foreground
+      | None -> OUnit2.assert_failure "expected publication theme");
+      match p.viewer with
+      | Some vs ->
+          OUnit2.assert_equal (Some 7) vs.known_subscriber_count;
+          OUnit2.assert_equal 1 (List.length vs.known_subscribers)
+      | None -> OUnit2.assert_failure "expected publication viewer")
+  | None -> OUnit2.assert_failure "expected publisher"
+
+let external_view_with_data data =
+  `Assoc
+    [
+      ("$type", `String "app.bsky.embed.external#view");
+      ( "external",
+        `Assoc
+          [
+            ("uri", `String "https://pckt.blog/alice/post-1");
+            ("title", `String "Post one");
+            ("description", `String "first post");
+            ("thumb", `String "https://cdn.example/t.jpg");
+          ] );
+      ("data", data);
+    ]
+
+let test_parse_external_view_data_article _ =
+  let json = external_view_with_data article_json in
+  let check (e : Embed.embed) =
+    match e with
+    | `ExternalView { data = Some (`ViewArticle a); _ } -> check_article a
+    | _ -> OUnit2.assert_failure "expected external view with article data"
+  in
+  let parsed = Embed.parse_embed json in
+  check parsed;
+  (* embed_to_json keeps [data] for a round-trip. *)
+  check (Embed.parse_embed (Embed.embed_to_json parsed))
+
+let test_parse_external_view_data_members _ =
+  let gallery =
+    `Assoc
+      [
+        ("$type", `String "app.bsky.embed.external#viewGallery");
+        ("providerId", `String "grain.social");
+        ("uri", `String "https://grain.social/alice/g1");
+        ("title", `String "Trip");
+        ("description", `String "photos");
+        ( "items",
+          `List
+            [
+              `Assoc
+                [
+                  ("$type", `String "app.bsky.embed.external#viewGalleryImage");
+                  ("thumbnail", `String "https://cdn.example/1t.jpg");
+                  ("fullsize", `String "https://cdn.example/1f.jpg");
+                  ("alt", `String "beach");
+                  ( "aspectRatio",
+                    `Assoc [ ("width", `Int 4); ("height", `Int 3) ] );
+                ];
+              `Assoc
+                [
+                  ("$type", `String "app.bsky.embed.external#viewGalleryVideo");
+                  ("playlist", `String "https://cdn.example/v.m3u8");
+                ];
+            ] );
+        ("photoCount", `Int 12);
+        ( "viewer",
+          `Assoc
+            [
+              ("like", `String "at://did:plc:bob/social.grain.favorite/1");
+              ("knownLikerCount", `Int 0);
+            ] );
+        ("likeCount", `Int 5);
+      ]
+  in
+  (match Embed.parse_ext_view_data gallery with
+  | `ViewGallery g -> (
+      OUnit2.assert_equal (Some "grain.social") g.provider_id;
+      OUnit2.assert_equal (Some 12) g.photo_count;
+      OUnit2.assert_equal (Some 5) g.like_count;
+      (match g.viewer with
+      | Some vs ->
+          OUnit2.assert_equal (Some "at://did:plc:bob/social.grain.favorite/1")
+            vs.like;
+          OUnit2.assert_equal 0 (List.length vs.known_likers)
+      | None -> OUnit2.assert_failure "expected gallery viewer");
+      match g.items with
+      | [ `ViewGalleryImage i; `Unknown _ ] ->
+          OUnit2.assert_equal
+            ~printer:(fun x -> x)
+            "https://cdn.example/1f.jpg" i.fullsize;
+          OUnit2.assert_equal (Some "beach") i.alt;
+          OUnit2.assert_equal
+            (Some { Embed.width = 4; height = 3 })
+            i.aspect_ratio
+      | _ -> OUnit2.assert_failure "expected image then unknown gallery item")
+  | _ -> OUnit2.assert_failure "expected viewGallery");
+  let livestream =
+    `Assoc
+      [
+        ("$type", `String "app.bsky.embed.external#viewLivestream");
+        ("providerId", `String "stream.place");
+        ("uri", `String "https://stream.place/alice.test");
+        ("title", `String "Live");
+        ("description", `String "coding");
+        ("active", `Bool true);
+        ("startedAt", `String "2026-12-01T10:00:00.000Z");
+        ("lastSeenAt", `String "2026-12-01T10:05:00.000Z");
+      ]
+  in
+  (match Embed.parse_ext_view_data livestream with
+  | `ViewLivestream l ->
+      OUnit2.assert_bool "active" l.active;
+      OUnit2.assert_equal (Some "2026-12-01T10:00:00.000Z") l.started_at;
+      OUnit2.assert_equal None l.ended_at;
+      OUnit2.assert_equal (Some "2026-12-01T10:05:00.000Z") l.last_seen_at
+  | _ -> OUnit2.assert_failure "expected viewLivestream");
+  (match Embed.parse_ext_view_data publication_json with
+  | `ViewArticlePublication p ->
+      OUnit2.assert_equal ~printer:(fun x -> x) "Alice's Blog" p.title
+  | _ -> OUnit2.assert_failure "expected viewArticlePublication");
+  let future =
+    `Assoc [ ("$type", `String "app.bsky.embed.external#viewSomethingNew") ]
+  in
+  match Embed.parse_ext_view_data future with
+  | `Unknown j -> OUnit2.assert_equal future j
+  | _ -> OUnit2.assert_failure "expected unknown data member"
+
+let test_parse_embed_external_view_data _ =
+  let json =
+    `Assoc
+      [
+        ("data", article_json);
+        ( "associatedRefs",
+          `List [ strong_ref "at://did:plc:alice/site.standard.document/1" ] );
+        ( "associatedRecords",
+          `List [ `Assoc [ ("$type", `String "site.standard.document") ] ] );
+      ]
+  in
+  let v = Embed.parse_embed_external_view json in
+  OUnit2.assert_bool "no legacy view" (v.view = None);
+  OUnit2.assert_equal 1 (List.length v.associated_refs);
+  OUnit2.assert_equal 1 (List.length v.associated_records);
+  OUnit2.assert_equal 0 (List.length v.unverified_associated_refs);
+  (match v.data with
+  | Some (`ViewArticle a) -> check_article a
+  | _ -> OUnit2.assert_failure "expected article data");
+  (* Validation failed: only the unverified lists come back. *)
+  let failed =
+    Embed.parse_embed_external_view
+      (`Assoc
+        [
+          ( "unverifiedAssociatedRefs",
+            `List [ strong_ref "at://did:plc:mallory/site.standard.document/1" ]
+          );
+          ( "unverifiedAssociatedRecords",
+            `List [ `Assoc [ ("$type", `String "site.standard.document") ] ] );
+        ])
+  in
+  OUnit2.assert_bool "no data" (failed.data = None);
+  OUnit2.assert_equal 0 (List.length failed.associated_refs);
+  OUnit2.assert_equal 1 (List.length failed.unverified_associated_refs);
+  OUnit2.assert_equal 1 (List.length failed.unverified_associated_records);
+  OUnit2.assert_equal
+    ~printer:(fun x -> x)
+    "at://did:plc:mallory/site.standard.document/1"
+    (List.hd failed.unverified_associated_refs).uri
+
+let test_get_embed_external_view_body _ =
+  let url = "https://pckt.blog/alice/post-1" in
+  let doc = "at://did:plc:alice/site.standard.document/1" in
+  OUnit2.assert_equal
+    [ ("url", url) ]
+    (Embed.get_embed_external_view_body ~url ());
+  OUnit2.assert_equal
+    [ ("url", url); ("canonicalUri", doc) ]
+    (Embed.get_embed_external_view_body ~url ~canonical_uri:doc ());
+  OUnit2.assert_equal
+    [ ("url", url); ("uris", doc); ("uris", "at://x") ]
+    (Embed.get_embed_external_view_body ~url ~uris:[ doc; "at://x" ] ());
+  OUnit2.assert_equal
+    [ ("url", url); ("canonicalUri", doc); ("uris", doc) ]
+    (Embed.get_embed_external_view_body ~url ~canonical_uri:doc ~uris:[ doc ] ())
 
 let test_parse_external_associated_refs _ =
   let json =
@@ -484,9 +804,18 @@ let suite =
          "test_parse_gallery" >:: test_parse_gallery;
          "test_parse_gallery_view" >:: test_parse_gallery_view;
          "test_parse_record_view" >:: test_parse_record_view;
+         "test_parse_record_view_edited" >:: test_parse_record_view_edited;
          "test_parse_record_view_not_found" >:: test_parse_record_view_not_found;
          "test_embed_to_json_roundtrip" >:: test_embed_to_json_roundtrip;
          "test_parse_embed_external_view" >:: test_parse_embed_external_view;
+         "test_parse_external_view_data_article"
+         >:: test_parse_external_view_data_article;
+         "test_parse_external_view_data_members"
+         >:: test_parse_external_view_data_members;
+         "test_parse_embed_external_view_data"
+         >:: test_parse_embed_external_view_data;
+         "test_get_embed_external_view_body"
+         >:: test_get_embed_external_view_body;
          "test_parse_external_associated_refs"
          >:: test_parse_external_associated_refs;
          "test_join_link_embed" >:: test_join_link_embed;

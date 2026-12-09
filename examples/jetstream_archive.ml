@@ -3,7 +3,7 @@
    hit the network.
 
    Bluesky-hosted replay / snapshot HTTP (planSnapshot, listSegments,
-   getSegment, getBlock, planBackfill) needs a key from
+   getSegment, getBlock) needs a key from
    https://bsky.network/account. Official SDKs read JETSTREAM_API_KEY
    and send Authorization: Bearer. Live subscribeEvents stays
    unauthenticated and is not metered.

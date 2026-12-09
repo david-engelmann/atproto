@@ -17,8 +17,12 @@
       "reason": "Deprecated leftover; use Label.query_labels / subscribeLabels."
     },
     {
-      "id": "internal.bsky.actor.getProfiles",
-      "reason": "Service-to-service AppView query, not a public client surface."
+      "id": "network.bsky.jetstream.getImportStatus",
+      "reason": "Removed from the Jetstream server with timestamp import (bluesky-social/jetstream f463e6fc); the published lexicon is stale."
+    },
+    {
+      "id": "network.bsky.jetstream.importTimestamps",
+      "reason": "Removed from the Jetstream server with timestamp import (bluesky-social/jetstream f463e6fc); the published lexicon is stale."
     }
   ]
 }

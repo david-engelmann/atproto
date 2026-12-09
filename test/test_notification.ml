@@ -297,6 +297,215 @@ let test_register_push_opt_in _ =
         skip_if true ("registerPush skipped: " ^ Printexc.to_string exn))
   | _ -> skip_if true "ATP_PUSH_TOKEN / ATP_PUSH_DID / ATP_PUSH_APP_ID not set"
 
+let test_get_grouped_notifications_body _ =
+  OUnit2.assert_equal [] (Notification.get_grouped_notifications_body ());
+  OUnit2.assert_equal
+    [ ("feed", "people-i-follow"); ("limit", "20"); ("cursor", "g1") ]
+    (Notification.get_grouped_notifications_body
+       ~feed:Notification.grouped_feed_people_i_follow ~limit:20 ~cursor:"g1" ())
+
+let grouped_nsid = "app.bsky.notification.getGroupedNotifications"
+let alice = "did:plc:alice000111222333444555666"
+let bob = "did:plc:bob000111222333444555666777"
+let post_a = "at://did:plc:me/app.bsky.feed.post/3a"
+let post_b = "at://did:plc:me/app.bsky.feed.post/3b"
+let repost_a = "at://did:plc:me/app.bsky.feed.repost/3r"
+let pack = "at://did:plc:me/app.bsky.graph.starterpack/3p"
+
+let group ~id kind_type kind_fields =
+  `Assoc
+    [
+      ("id", `String id);
+      ("isRead", `Bool false);
+      ("indexedAt", `String "2026-12-01T00:00:00.000Z");
+      ("count", `Int 2);
+      ( "kind",
+        `Assoc
+          (("$type", `String (grouped_nsid ^ "#" ^ kind_type)) :: kind_fields)
+      );
+    ]
+
+let actor_items dids =
+  ("items", `List (List.map (fun d -> `Assoc [ ("actor", `String d) ]) dids))
+
+let test_parse_grouped_notifications _ =
+  let json =
+    `Assoc
+      [
+        ("cursor", `String "next");
+        ("seenAt", `String "2026-12-01T00:00:00.000Z");
+        ( "groups",
+          `List
+            [
+              group ~id:"g-like" "likeGroup"
+                [ ("post", `String post_a); actor_items [ alice; bob ] ];
+              group ~id:"g-lvr" "likeViaRepostGroup"
+                [
+                  ("post", `String post_a);
+                  ("viaRepost", `String repost_a);
+                  actor_items [ alice ];
+                ];
+              group ~id:"g-mpl" "multiPostLikeViaRepostGroup"
+                [
+                  ("actor", `String alice);
+                  ( "items",
+                    `List
+                      [
+                        `Assoc
+                          [
+                            ("post", `String post_a);
+                            ("viaRepost", `String repost_a);
+                          ];
+                        `Assoc [ ("post", `String post_b) ];
+                      ] );
+                ];
+              group ~id:"g-follow" "followGroup"
+                [
+                  ( "items",
+                    `List
+                      [
+                        `Assoc
+                          [
+                            ("actor", `String alice);
+                            ("starterPack", `String pack);
+                          ];
+                        `Assoc [ ("actor", `String bob) ];
+                      ] );
+                ];
+              group ~id:"g-sub" "subscribedPostGroup"
+                [
+                  ( "items",
+                    `List
+                      [
+                        `Assoc
+                          [
+                            ("actor", `String bob);
+                            ("post", `String post_b);
+                            ("parent", `String post_a);
+                          ];
+                      ] );
+                ];
+              group ~id:"g-gen" "generatorLikeGroup"
+                [
+                  ( "generator",
+                    `String "at://did:plc:me/app.bsky.feed.generator/hot" );
+                  actor_items [ bob ];
+                ];
+              group ~id:"n-reply" "replyNotification"
+                [ ("post", `String post_b); ("parent", `String post_a) ];
+              group ~id:"n-quote" "quoteNotification"
+                [ ("post", `String post_b) ];
+              group ~id:"n-joined" "starterPackJoinedNotification"
+                [ ("actor", `String bob); ("starterPack", `String pack) ];
+              group ~id:"n-contact" "contactMatchNotification"
+                [ ("actor", `String alice) ];
+              group ~id:"n-future" "somethingNewNotification"
+                [ ("actor", `String alice) ];
+            ] );
+        ( "relatedViews",
+          `List
+            [
+              `Assoc
+                [
+                  ("$type", `String "app.bsky.actor.defs#profileViewBasic");
+                  ("did", `String alice);
+                  ("handle", `String "alice.test");
+                ];
+              `Assoc
+                [
+                  ("$type", `String "app.bsky.feed.defs#postView");
+                  ("uri", `String post_a);
+                  ("cid", `String "bafyreipost");
+                ];
+              `Assoc
+                [
+                  ("$type", `String "app.bsky.graph.defs#starterPackViewBasic");
+                  ("uri", `String pack);
+                ];
+              `Assoc
+                [
+                  ("$type", `String "app.bsky.feed.defs#notFoundPost");
+                  ("uri", `String post_b);
+                  ("notFound", `Bool true);
+                ];
+            ] );
+      ]
+  in
+  let page = Notification.parse_grouped_notifications json in
+  OUnit2.assert_equal (Some "next") page.cursor;
+  OUnit2.assert_equal (Some "2026-12-01T00:00:00.000Z") page.seen_at;
+  OUnit2.assert_equal 11 (List.length page.groups);
+  let kind_of id =
+    match
+      List.find_opt
+        (fun (g : Notification.grouped_notification) -> g.id = id)
+        page.groups
+    with
+    | Some g -> g.kind
+    | None -> OUnit2.assert_failure ("missing group " ^ id)
+  in
+  let first = List.hd page.groups in
+  OUnit2.assert_equal false first.is_read;
+  OUnit2.assert_equal 2 first.count;
+  (match kind_of "g-like" with
+  | `Like g ->
+      OUnit2.assert_equal ~printer:(fun x -> x) post_a g.post;
+      OUnit2.assert_equal None g.via_repost;
+      OUnit2.assert_equal [ alice; bob ] g.actors
+  | _ -> OUnit2.assert_failure "expected likeGroup");
+  (match kind_of "g-lvr" with
+  | `Like_via_repost g -> OUnit2.assert_equal (Some repost_a) g.via_repost
+  | _ -> OUnit2.assert_failure "expected likeViaRepostGroup");
+  (match kind_of "g-mpl" with
+  | `Multi_post_like_via_repost g -> (
+      OUnit2.assert_equal ~printer:(fun x -> x) alice g.actor;
+      match g.items with
+      | [ a; b ] ->
+          OUnit2.assert_equal (Some repost_a) a.via_repost;
+          OUnit2.assert_equal ~printer:(fun x -> x) post_b b.post
+      | _ -> OUnit2.assert_failure "expected two multi-post items")
+  | _ -> OUnit2.assert_failure "expected multiPostLikeViaRepostGroup");
+  (match kind_of "g-follow" with
+  | `Follow [ a; b ] ->
+      OUnit2.assert_equal (Some pack) a.starter_pack;
+      OUnit2.assert_equal None b.starter_pack
+  | _ -> OUnit2.assert_failure "expected followGroup with two items");
+  (match kind_of "g-sub" with
+  | `Subscribed_post [ s ] -> OUnit2.assert_equal (Some post_a) s.parent
+  | _ -> OUnit2.assert_failure "expected subscribedPostGroup");
+  (match kind_of "g-gen" with
+  | `Generator_like g -> OUnit2.assert_equal [ bob ] g.actors
+  | _ -> OUnit2.assert_failure "expected generatorLikeGroup");
+  (match kind_of "n-reply" with
+  | `Reply r -> OUnit2.assert_equal (Some post_a) r.parent
+  | _ -> OUnit2.assert_failure "expected replyNotification");
+  (match kind_of "n-quote" with
+  | `Quote q -> OUnit2.assert_equal None q.parent
+  | _ -> OUnit2.assert_failure "expected quoteNotification");
+  (match kind_of "n-joined" with
+  | `Starter_pack_joined a -> OUnit2.assert_equal (Some pack) a.starter_pack
+  | _ -> OUnit2.assert_failure "expected starterPackJoinedNotification");
+  (match kind_of "n-contact" with
+  | `Contact_match a -> OUnit2.assert_equal ~printer:(fun x -> x) alice a.actor
+  | _ -> OUnit2.assert_failure "expected contactMatchNotification");
+  (match kind_of "n-future" with
+  | `Unknown _ -> ()
+  | _ -> OUnit2.assert_failure "expected unknown kind to stay raw");
+  (match page.related_views with
+  | [ `Profile p; `Post _; `Starter_pack _; `Not_found_post _ ] ->
+      OUnit2.assert_equal ~printer:(fun x -> x) "alice.test" p.handle
+  | _ -> OUnit2.assert_failure "expected typed related views");
+  OUnit2.assert_equal
+    [ Some alice; Some post_a; Some pack; Some post_b ]
+    (List.map Notification.grouped_related_view_key page.related_views);
+  let minimal =
+    Notification.parse_grouped_notifications (`Assoc [ ("groups", `List []) ])
+  in
+  OUnit2.assert_equal None minimal.cursor;
+  OUnit2.assert_equal None minimal.seen_at;
+  OUnit2.assert_equal 0 (List.length minimal.groups);
+  OUnit2.assert_equal 0 (List.length minimal.related_views)
+
 let test_get_unread_count _ =
   skip_if
     (not Auth.has_live_credentials)
@@ -346,6 +555,9 @@ let suite =
          >:: test_put_activity_subscription_body;
          "test_push_and_activity_bodies" >:: test_push_and_activity_bodies;
          "test_register_push_opt_in" >:: test_register_push_opt_in;
+         "test_get_grouped_notifications_body"
+         >:: test_get_grouped_notifications_body;
+         "test_parse_grouped_notifications" >:: test_parse_grouped_notifications;
          "test_get_unread_count" >:: test_get_unread_count;
          "test_list_notifications" >:: test_list_notifications;
          "test_update_seen" >:: test_update_seen;

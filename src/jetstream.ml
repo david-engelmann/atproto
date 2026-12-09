@@ -164,6 +164,9 @@ module Jetstream = struct
     rev : string;
     cid : string option;
     record : Yojson.Safe.t option;
+    witnessed_at : string option;
+        (** When this instance witnessed the event (v2, microsecond
+            datetime): what a unix-microseconds [?cursor] resumes against. *)
   }
 
   type identity = {
@@ -171,6 +174,7 @@ module Jetstream = struct
     seq : int64;
     time : string;
     handle : string option;
+    witnessed_at : string option;
   }
 
   type account = {
@@ -179,9 +183,17 @@ module Jetstream = struct
     time : string;
     active : bool;
     status : string option;
+    witnessed_at : string option;
   }
 
-  type sync = { did : string; seq : int64; time : string; rev : string }
+  type sync = {
+    did : string;
+    seq : int64;
+    time : string;
+    rev : string;
+    witnessed_at : string option;
+  }
+
   type info = { name : string; message : string option }
 
   type event =
@@ -229,6 +241,7 @@ module Jetstream = struct
         (match Yojson.Safe.Util.member "record" json with
         | `Null -> None
         | other -> Some other);
+      witnessed_at = string_opt json "witnessedAt";
     }
 
   let parse_identity json : identity =
@@ -245,6 +258,7 @@ module Jetstream = struct
         (match string_opt inner "handle" with
         | Some _ as h -> h
         | None -> string_opt json "handle");
+      witnessed_at = string_opt json "witnessedAt";
     }
 
   let parse_account json : account =
@@ -265,6 +279,7 @@ module Jetstream = struct
         (match string_opt inner "status" with
         | Some _ as s -> s
         | None -> string_opt json "status");
+      witnessed_at = string_opt json "witnessedAt";
     }
 
   let parse_sync json : sync =
@@ -281,6 +296,7 @@ module Jetstream = struct
         (match string_opt inner "rev" with
         | Some r -> r
         | None -> string_member json "rev");
+      witnessed_at = string_opt json "witnessedAt";
     }
 
   let parse_info json : info =
@@ -300,6 +316,7 @@ module Jetstream = struct
         (match Yojson.Safe.Util.member "record" json with
         | `Null -> None
         | other -> Some other);
+      witnessed_at = None;
     }
 
   let parse_kind_payload kind json : event =
@@ -644,9 +661,6 @@ module Jetstream = struct
   let plan_snapshot_url ?(host = default_host) () =
     Printf.sprintf "https://%s/xrpc/network.bsky.jetstream.planSnapshot" host
 
-  let plan_backfill_url ?(host = default_host) () =
-    Printf.sprintf "https://%s/xrpc/network.bsky.jetstream.planBackfill" host
-
   let list_segments_url ?(host = default_host) ?cursor () =
     let qs =
       Cohttp_client.Cohttp_client.create_body_from_pairs
@@ -664,10 +678,12 @@ module Jetstream = struct
     Printf.sprintf "https://%s/xrpc/network.bsky.jetstream.getSegment?%s" host
       qs
 
+  (** [network.bsky.jetstream.getBlock] URL: block [index] of segment
+      [name], sent as the lexicon's [segment] / [blockIndex] params. *)
   let get_block_url ?(host = default_host) ~name ~index () =
     let qs =
       Cohttp_client.Cohttp_client.create_body_from_pairs
-        [ ("name", name); ("index", string_of_int index) ]
+        [ ("segment", name); ("blockIndex", string_of_int index) ]
     in
     Printf.sprintf "https://%s/xrpc/network.bsky.jetstream.getBlock?%s" host qs
 
@@ -961,24 +977,6 @@ module Jetstream = struct
       Lwt_main.run (Cohttp_client.Cohttp_client.get_with_status url headers)
     in
     parse_list_segments
-      (Yojson.Safe.from_string (classify_snapshot_status code body))
-
-  (** [POST planBackfill]. Same token / env / [~require_token] rules as
-      [try_plan_snapshot]. *)
-  let try_plan_backfill ?host ?token ?(require_token = false) ?getenv ?kinds
-      ?dids ?collections ?after_seq ?before_seq () : snapshot_plan =
-    let token = resolved_archive_token ~require_token ?token ?getenv () in
-    let url = plan_backfill_url ?host () in
-    let headers = snapshot_headers ?token () in
-    let data =
-      Yojson.Safe.to_string
-        (plan_snapshot_body ?kinds ?dids ?collections ?after_seq ?before_seq ())
-    in
-    let code, body =
-      Lwt_main.run
-        (Cohttp_client.Cohttp_client.post_with_status url data headers)
-    in
-    parse_snapshot_plan
       (Yojson.Safe.from_string (classify_snapshot_status code body))
 
   (* Sealed-segment columnar format (.jss v1). Public spec:
@@ -1307,11 +1305,18 @@ module Jetstream = struct
       List.iter (fun r -> Buffer.add_string buf r.payload) rows;
       Buffer.contents buf
 
+    (* Exact microseconds: whole seconds through Ptime, the remainder as
+       a picosecond span (a float of the full value can round). *)
     let time_of_us us =
-      let secs = Int64.to_float (Int64.div us 1_000_000L) in
-      match Ptime.of_float_s secs with
-      | None -> Printf.sprintf "%Ld" us
-      | Some t -> Ptime.to_rfc3339 ~frac_s:6 t
+      let secs = Int64.div us 1_000_000L and frac = Int64.rem us 1_000_000L in
+      match Ptime.of_float_s (Int64.to_float secs) with
+      | Some t when Int64.compare frac 0L >= 0 -> (
+          match
+            Ptime.add_span t (Ptime.Span.v (0, Int64.mul frac 1_000_000L))
+          with
+          | Some t -> Ptime.to_rfc3339 ~frac_s:6 ~tz_offset_s:0 t
+          | None -> Printf.sprintf "%Ld" us)
+      | _ -> Printf.sprintf "%Ld" us
 
     let row_to_event (r : row) : event =
       match r.kind with
@@ -1333,6 +1338,7 @@ module Jetstream = struct
               rev = r.rev;
               cid = None;
               record = None;
+              witnessed_at = Some (time_of_us r.witnessed_at);
             }
       | Identity ->
           `Identity
@@ -1341,6 +1347,7 @@ module Jetstream = struct
               seq = r.seq;
               time = time_of_us r.witnessed_at;
               handle = None;
+              witnessed_at = Some (time_of_us r.witnessed_at);
             }
       | Account ->
           `Account
@@ -1350,6 +1357,7 @@ module Jetstream = struct
               time = time_of_us r.witnessed_at;
               active = true;
               status = None;
+              witnessed_at = Some (time_of_us r.witnessed_at);
             }
       | Sync ->
           `Sync
@@ -1358,6 +1366,7 @@ module Jetstream = struct
               seq = r.seq;
               time = time_of_us r.witnessed_at;
               rev = r.rev;
+              witnessed_at = Some (time_of_us r.witnessed_at);
             }
 
     (* Sequential frame walk. Each frame is `block_len u64` + `block_len`

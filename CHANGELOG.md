@@ -18,6 +18,39 @@ substitute for `git log`.
 
 ### Changed
 
+- **Official lexicons are current again, from both upstream repos.**
+  Upstream moved `app.bsky.*`, `chat.bsky.*`, and `network.bsky.*` to
+  bluesky-social/bsky; bluesky-social/atproto now holds `com.atproto.*`
+  and `tools.ozone.*`. `lexicons/official-nsids.json` pins both
+  (atproto `ba4721bc`, bsky `cfaf2d9b`; was atproto `f0d4877a`, about
+  440 commits back), `scripts/gen-official-nsids.py` takes one SHA per
+  repo, and `@lexicon-coverage` plus the `lexicon-pin` drift job check
+  both. 430 NSIDs (was 360), including the spaces NSIDs, so
+  `lexicons/space-nsids.json` is gone. Every new NSID is bound; the
+  only new skips are Jetstream's `importTimestamps` / `getImportStatus`
+  (published, but removed from the server).
+- **Breaking: new record fields.** Response records gained `option`
+  fields for the new lexicon fields (old responses still parse), so
+  code that builds them with `{ ... }` literals must add the fields:
+  `Feed.post`, `post_view`, `post_feed`, `reply_feed`, `repost_feed`,
+  `timeline`, `interaction` (prefer `Feed.make_interaction`);
+  `Embed.ext_view_embed`, `view_record`, `embed_external_view`;
+  `Actor.profile`, `bsky_app_state_pref`; `Ozone.report_event`,
+  `queue_stats`, `queue_view`, `report_stats`, `report_view`,
+  `url_rule`, `safelink_event`; `Jetstream.commit`, `identity`,
+  `account`, `sync`. `Ozone`'s `` `Reverse_takedown `` now carries
+  `reverse_takedown_event` (with `strike_expires_at`), and
+  `report_activity` gains `` `Unassignment ``.
+- **Breaking: `Jetstream.plan_backfill_url` / `try_plan_backfill`
+  removed.** Upstream renamed `planBackfill` to `planSnapshot`; the old
+  method has no route. Use `try_plan_snapshot`.
+- The bundled permission sets in `Lexicon.official_lexicons` are the
+  current upstream documents. `chat.bsky.authFullChatClient` had been
+  cut to two methods, so `include:chat.bsky.authFullChatClient`
+  expanded to far less than upstream grants; the `app.bsky` sets gain
+  `app.bsky.actor.link`, `getGroupedNotifications`, drafts, age
+  assurance, and `getEmbedExternalView`.
+
 - **Spaces now track the merged protocol (breaking, experimental
   modules).** `Lt_hash`, `At_uri.Space`, `Space_commit`,
   `Space_credential`, `Space_xrpc`, and `Space_sync` move from the
@@ -94,6 +127,44 @@ substitute for `git log`.
 
 ### Added
 
+- **Current Bluesky lexicons** (bsky `cfaf2d9b`):
+  - Post editing: `Feed.get_post_versions`
+    (`app.bsky.feed.getPostVersions`); `edited_at` on post views and
+    embedded records.
+  - View counts and thread position: `view_count`, and
+    `op_thread_post_index` / `op_thread_post_count` on feed items and
+    embedded records; `hide_post_view_counts` in the app-state pref.
+  - Timeline paging: `?since` and `start_cursor` on `getTimeline` /
+    `getListFeed`; `?sort` on `getQuotes`; the
+    `posts_and_replies_only` author-feed filter.
+  - Profile links: the `app.bsky.actor.link` record
+    (`Records.link` / `parse_link`), `links` on profile records
+    (`Records.profile ?links`, new `Records.parse_profile`) and on
+    detailed profile views.
+  - `Notification.get_grouped_notifications`
+    (`app.bsky.notification.getGroupedNotifications`), with all group
+    kinds typed.
+  - Atmosphere (cross-app) content: the ten
+    `app.bsky.unspecced.getAtmosphere*` endpoints in `Unspecced`, and
+    typed article / publication / gallery / livestream `data` on
+    external embed views (`Embed.ext_view_data`);
+    `getEmbedExternalView` takes `?canonical_uri` and no longer needs
+    `uris`.
+  - Feed interactions carry `viewContext` and `payload`, with the new
+    `#interactionFollow` / `#interactionUnspecced` events.
+- **Current Ozone lexicons** (atproto `ba4721bc`): the
+  `tools.ozone.inbox.*` moderator inbox (14 methods, `Ozone.inbox_*`),
+  `moderation.emitEvents`, `report.getStatGroupDetails`,
+  `report.queryModeratorActivity`, `safelink.syncSource`,
+  `server.getCapabilities`, and `team.listOnlineMembers`; queue
+  `reporterTags` / `accountTags` / `recommendedLabels` /
+  `strictAccess`; the new queue and report stats; `closeReports` /
+  `createActivity` options; report appeal fields; safelink `source`;
+  and the expanded `emitEvent#reportAction`.
+- `Label.label_record_to_json` / `parse_label_record` for
+  `com.atproto.label.record` (labels as records, for space repos).
+- `Jetstream` v2 events expose `witnessed_at`.
+
 - **Spaces interop tests against the official PDS.**
   `test/test_space_live.ml` drives `Space_xrpc` against
   `@atproto/pds` as space host, using `@atproto/dev-env`'s multi-PDS
@@ -125,11 +196,18 @@ substitute for `git log`.
   `include:` permission sets carry `space` permissions under the set's
   authority (`of_permission_set`, `of_scopes ~get_permission_set`,
   `expand_include`).
-- `lexicons/space-nsids.json` — the 35 spaces NSIDs at `209184ef`,
-  separate from `official-nsids.json`. `test_space_xrpc` checks
-  `Space_xrpc.all_nsids` against it.
+- `test_space_xrpc` checks `Space_xrpc.all_nsids` against the 35
+  spaces NSIDs in the official pin.
 
 ### Fixed
+
+- `Jetstream.get_block_url` / `try_get_block` sent `name` / `index`;
+  `getBlock` takes `segment` / `blockIndex`, so block downloads were
+  rejected. Archive event times keep microseconds and a `Z` offset
+  (they were cut to whole seconds with `-00:00`).
+- Bundled lexicon excerpts for `chat.bsky.embed.joinLink`,
+  `app.bsky.feed.getAuthorFeed`, and `chat.bsky.convo.defs` match
+  upstream again.
 
 - **Signing nonces and tokens use the system CSPRNG.** `K256.sign`
   drew ECDSA nonces from OCaml's non-cryptographic `Random`; it now
@@ -177,11 +255,11 @@ substitute for `git log`.
 
 ### Notes
 
-- No lexicon pin bump. Official lexicons stay bluesky-social/atproto
-  [`f0d4877a`](https://github.com/bluesky-social/atproto/commit/f0d4877a03dc8ede0d3e9a36d5b72ada63b5d2e0).
-  Upstream has since moved `app.bsky.*` / `chat.bsky.*` lexicons to
-  another repository, so the spaces NSIDs are tracked in their own
-  snapshot (`lexicons/space-nsids.json`) instead.
+- Lexicon pins: bluesky-social/atproto
+  [`ba4721bc`](https://github.com/bluesky-social/atproto/commit/ba4721bc410c3c3c9aba906497a3b24ba4f135d6)
+  and bluesky-social/bsky
+  [`cfaf2d9b`](https://github.com/bluesky-social/bsky/commit/cfaf2d9b0efd573fa142e42bb7c05dc9af55be8a)
+  (was atproto `f0d4877a`). See Changed.
 - Hosted-only products stay listed, not faked (see the 1.0.0 Notes
   below).
 - Install docs lead with `opam install atproto` (**atproto.1.0.2** is

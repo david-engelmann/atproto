@@ -224,6 +224,52 @@ module Label = struct
           `List (List.map (fun v -> `Assoc [ ("val", `String v) ]) vals) );
       ]
 
+  type label_record = {
+    uri : string;  (** The labeled record, account, or other resource. *)
+    cid : string option;  (** A specific version of [uri]. *)
+    val_ : string;  (** Label value, at most 128 bytes. *)
+    cts : string;  (** Creation time (datetime). *)
+    exp : string option;  (** Expiry (datetime). *)
+  }
+  (** [com.atproto.label.record]: a label published as a record (TID key)
+      in the labeler's own repository. Upstream intends it only for space
+      repos for now; public labels stay signed label objects ({!label}). *)
+
+  let label_record_collection = "com.atproto.label.record"
+
+  (** Record JSON for [com.atproto.label.record]. Fails on a [val] over 128
+      bytes. *)
+  let label_record_to_json (r : label_record) : Yojson.Safe.t =
+    if String.length r.val_ > 128 then
+      failwith "Label.label_record_to_json: val is longer than 128 bytes";
+    let opt key = function Some v -> [ (key, `String v) ] | None -> [] in
+    `Assoc
+      ([ ("$type", `String label_record_collection); ("uri", `String r.uri) ]
+      @ opt "cid" r.cid
+      @ [ ("val", `String r.val_); ("cts", `String r.cts) ]
+      @ opt "exp" r.exp)
+
+  (** Parse a [com.atproto.label.record] value. Fails when [uri], [val], or
+      [cts] is missing. *)
+  let parse_label_record (json : Yojson.Safe.t) : label_record =
+    let str key =
+      match Yojson.Safe.Util.member key json with
+      | `String s -> s
+      | _ -> failwith ("Label.parse_label_record: missing " ^ key ^ " string")
+    in
+    let opt key =
+      match Yojson.Safe.Util.member key json with
+      | `String s -> Some s
+      | _ -> None
+    in
+    {
+      uri = str "uri";
+      cid = opt "cid";
+      val_ = str "val";
+      cts = str "cts";
+      exp = opt "exp";
+    }
+
   let create_label_endpoint (query_name : string) : string =
     "com.atproto.label" ^ "." ^ query_name
 
