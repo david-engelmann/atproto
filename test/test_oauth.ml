@@ -1216,12 +1216,12 @@ let test_provider_api_and_cookies _ =
      in
      find 0);
   let signin =
-    Oauth.sign_in_body ~username:"alice.test" ~password:"hunter2" ()
+    Oauth.sign_in_body ~identifier:"alice.test" ~password:"hunter2" ()
   in
   OUnit2.assert_equal
     ~printer:(fun x -> x)
     "alice.test"
-    (Yojson.Safe.Util.to_string (Yojson.Safe.Util.member "username" signin));
+    (Yojson.Safe.Util.to_string (Yojson.Safe.Util.member "identifier" signin));
   let did, ephemeral =
     Oauth.parse_sign_in_response
       (`Assoc

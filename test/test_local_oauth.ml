@@ -738,7 +738,7 @@ let with_live_oauth ~handle ~password f =
                 ~headers
                 ~body:
                   (Yojson.Safe.to_string
-                     (Oauth.sign_in_body ~username:handle ~password ()))
+                     (Oauth.sign_in_body ~identifier:handle ~password ()))
             in
             let cookies =
               Oauth.merge_cookies cookies

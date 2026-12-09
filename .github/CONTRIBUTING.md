@@ -72,7 +72,8 @@ require a review for this automation.
 
 `make test-pds` starts official
 [`@atproto/dev-env`](https://www.npmjs.com/package/@atproto/dev-env)
-(the version pinned in `docker/dev-env/package.json`):
+(the version pinned in `docker/dev-env/package.json`; it needs Docker
+for Postgres and Redis, and Node `>= 24`):
 PLC (`:2582`), PDS (`:2583`), AppView (`:2584`), Ozone (`:2587`).
 Chat, video, Tap, SMS, and push are not in that stack — do not stub
 them.

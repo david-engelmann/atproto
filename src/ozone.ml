@@ -3058,7 +3058,9 @@ module Ozone = struct
       | Some xs -> [ ("queueIds", json_ints xs) ]
       | None -> []))
 
-  (** Recompute stats via [tools.ozone.report.refreshStats]. *)
+  (** Recompute stats via [tools.ozone.report.refreshStats].
+      [start_date] and [end_date] are inclusive [YYYY-MM-DD] dates; Ozone
+      rejects an [end_date] after today (UTC). *)
   let refresh_stats (s : Session.session) ~proxy ~start_date ~end_date
       ?queue_ids () : unit =
     ignore

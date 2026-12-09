@@ -77,10 +77,10 @@ let () =
     Oauth.provider_api_url ~issuer:"http://localhost:2583" "/sign-in"
     = "http://localhost:2583/@atproto/oauth-provider/~api/sign-in");
   let signin =
-    Oauth.sign_in_body ~username:"alice.test" ~password:"hunter2" ()
+    Oauth.sign_in_body ~identifier:"alice.test" ~password:"hunter2" ()
   in
   assert (
-    match Yojson.Safe.Util.member "username" signin with
+    match Yojson.Safe.Util.member "identifier" signin with
     | `String "alice.test" -> true
     | _ -> false);
   assert (

@@ -56,6 +56,15 @@ substitute for `git log`.
 - **Breaking: `Jetstream.plan_backfill_url` / `try_plan_backfill`
   removed.** Upstream renamed `planBackfill` to `planSnapshot`; the old
   method has no route. Use `try_plan_snapshot`.
+- **Breaking: `Oauth.sign_in_body ~identifier`** (was `~username`).
+  `@atproto/oauth-provider` 0.29 renamed the `~api/sign-in` field to
+  `identifier` (a handle, email, or DID) and rejects any other key, so
+  headless sign-in failed against current PDSes.
+- The local TestNetwork runs `@atproto/dev-env` 0.8.6 (was 0.6.7),
+  the PDS, AppView, and Ozone upstream ships now. It needs Node 24;
+  CI and `scripts/local-atproto.sh` moved to it. The Ozone hop sends
+  `refreshStats` `YYYY-MM-DD` dates no later than today, as current
+  Ozone requires.
 - The bundled permission sets in `Lexicon.official_lexicons` are the
   current upstream documents. `chat.bsky.authFullChatClient` had been
   cut to two methods, so `include:chat.bsky.authFullChatClient`
@@ -281,8 +290,11 @@ substitute for `git log`.
   (RFC 6455 §5.3), not `Random`.
 - `scripts/local-atproto.sh` installs the `@atproto/dev-env` pinned in
   `docker/dev-env/package.json` (with `npm ci`); it installed 0.6.4
-  whatever the pin said, so the 0.6.7 bump never ran.
-  `DEV_ENV_VERSION` still overrides it for one run.
+  whatever the pin said, so the 0.6.7 bump never ran. It and
+  `scripts/local-spaces.sh` reinstall whenever the lockfile or the
+  Node ABI changes (a restored CI cache had kept an older dev-env
+  whose native modules did not load). `DEV_ENV_VERSION` still
+  overrides the pin for one run.
 - `@lexicon-coverage` passes again: the `Repo` write helpers name
   their endpoints where the gate sees them. The dev-profile build no
   longer fails on two unregistered `test_auth` cases.

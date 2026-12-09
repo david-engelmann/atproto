@@ -1462,11 +1462,16 @@ module Oauth = struct
         ("Oauth: authorize did not set required cookies: "
        ^ String.concat ", " missing)
 
-  let sign_in_body ~username ~password ?(locale = "en") ?(remember = true) () =
+  (** JSON body for the oauth-provider [~api/sign-in] endpoint.
+      [identifier] is a handle, email, or DID; the provider rejects any
+      other key, including the [username] that providers before
+      [@atproto/oauth-provider] 0.29 took. *)
+  let sign_in_body ~identifier ~password ?(locale = "en") ?(remember = true) ()
+      =
     `Assoc
       [
         ("locale", `String locale);
-        ("username", `String username);
+        ("identifier", `String identifier);
         ("password", `String password);
         ("remember", `Bool remember);
       ]

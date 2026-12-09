@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start Bluesky's official OSS local network (@atproto/dev-env TestNetwork):
-# PLC, PDS, AppView, Ozone, bsync. Requires Docker (Postgres+Redis) and Node >= 22.
+# PLC, PDS, AppView, Ozone, bsync. Requires Docker (Postgres+Redis) and Node >= 24.
 # Chat (chat.bsky.*) is NOT included — see README.
 set -euo pipefail
 
@@ -37,6 +37,8 @@ ADMIN_PASSWORD="${ATP_OZONE_PASSWORD:-admin-mod-pass}"
 export DB_POSTGRES_URL="${DB_POSTGRES_URL:-postgresql://pg:password@127.0.0.1:5433/postgres}"
 export REDIS_HOST="${REDIS_HOST:-127.0.0.1:6380}"
 
+STAMP_FILE="${DEV_DIR}/node_modules/.local-atproto-stamp"
+
 log() { printf '%s\n' "$*"; }
 die() { printf 'local-atproto: %s\n' "$*" >&2; exit 1; }
 
@@ -44,11 +46,18 @@ docker_available() {
   command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1
 }
 
+# node_modules is reused only when this lockfile and this Node ABI
+# installed it: native modules (better-sqlite3) are built per ABI, and a
+# restored cache or an older install can hold another dev-env.
+install_stamp() {
+  (cd "${DEV_DIR}" && node -p "process.versions.modules + ' ' + require('crypto').createHash('sha256').update(require('fs').readFileSync('package-lock.json')).digest('hex')")
+}
+
 node_available() {
   command -v node >/dev/null 2>&1 || return 1
   local major
   major="$(node -p "process.versions.node.split('.')[0]")"
-  [[ "${major}" -ge 22 ]]
+  [[ "${major}" -ge 24 ]]
 }
 
 # Connection success is enough. PLC serves 404 on /, Ozone 401 without JWT.
@@ -108,14 +117,16 @@ cmd_up() {
     die "Docker is required for Postgres + Redis (official @atproto/dev-env)"
   fi
   if ! node_available; then
-    die "Node.js >= 22 is required to run @atproto/dev-env@${DEV_ENV_VERSION}"
+    die "Node.js >= 24 is required to run @atproto/dev-env@${DEV_ENV_VERSION}"
   fi
   "${COMPOSE[@]}" up -d --wait db_test redis_test
   mkdir -p "${DEV_DIR}"
   if [[ "${DEV_ENV_VERSION}" != "${PINNED_DEV_ENV_VERSION}" ]]; then
     (cd "${DEV_DIR}" && npm install --no-fund --no-audit --no-save "@atproto/dev-env@${DEV_ENV_VERSION}")
-  elif [[ ! -d "${DEV_DIR}/node_modules/@atproto/dev-env" ]]; then
+    rm -f "${STAMP_FILE}"
+  elif [[ "$(cat "${STAMP_FILE}" 2>/dev/null)" != "$(install_stamp)" ]]; then
     (cd "${DEV_DIR}" && npm ci --no-fund --no-audit)
+    install_stamp > "${STAMP_FILE}"
   fi
   if [[ -f "${PID_FILE}" ]] && kill -0 "$(cat "${PID_FILE}")" 2>/dev/null; then
     log "dev-env already running (pid $(cat "${PID_FILE}"))"
@@ -265,7 +276,7 @@ Usage: scripts/local-atproto.sh <up|down|wait|account|env|logs>
   env      Print export lines for ATP_HOST / ATP_APPVIEW_HOST / ATP_AUTH / ozone
   logs     Show dev-env + compose logs
 
-Pinned package: @atproto/dev-env in docker/dev-env/package.json (Node >= 22);
+Pinned package: @atproto/dev-env in docker/dev-env/package.json (Node >= 24);
 DEV_ENV_VERSION overrides it for one run.
 Chat is not part of TestNetwork (ozone.chatUrl is http://localhost:2590,
 "must run separate chat service"). No official OSS chat backend is started.
