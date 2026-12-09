@@ -225,6 +225,11 @@ substitute for `git log`.
   `describeRepo`, `listRecords`, `describeServer`, and the temp methods
   with 501. `Repo.describe_repo_parsed ~repo ()` and friends work
   without a host as documented (`Client.host_of` takes `?nsid`).
+- Procedures with no input lexicon send no request body:
+  `Server.request_email_update`, `request_email_confirmation`,
+  `request_account_delete`, and `Chat.delete_account` sent `{}`, which
+  the PDS rejects with 400 ("A request body was provided when none was
+  expected"). The error used to be returned as JSON and went unnoticed.
 - `Did_plc.resolve` fails on a DID the directory does not know (its
   404 `{"message": ...}` was parsed as an empty document), and
   `Did_web.resolve` fails on an HTTP error or a document whose `id` is

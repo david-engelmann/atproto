@@ -1517,7 +1517,7 @@ module Chat = struct
     ignore
       (Client.post_json ~session:s
          ~extra:(session_proxy_headers ?proxy s)
-         "chat.bsky.actor.deleteAccount" "{}")
+         "chat.bsky.actor.deleteAccount" "")
 
   (** Export chat account data via [chat.bsky.actor.exportAccountData].
       Hosted chat service; always sends [atproto-proxy]. *)
