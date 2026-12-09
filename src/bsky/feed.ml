@@ -22,6 +22,70 @@ module Feed = struct
   (** [app.bsky.feed.getAuthorFeed] [filter] knownValue [posts_with_video]. *)
   let filter_posts_with_video = "posts_with_video"
 
+  (** [app.bsky.feed.getAuthorFeed] [filter] knownValue
+      [posts_and_replies_only]: authored top-level posts and replies, no
+      reposts. *)
+  let filter_posts_and_replies_only = "posts_and_replies_only"
+
+  (** [app.bsky.feed.getQuotes] [sort] knownValue [latest] (server default,
+      newest first). *)
+  let quotes_sort_latest = "latest"
+
+  (** [app.bsky.feed.getQuotes] [sort] knownValue [top] (by like count). *)
+  let quotes_sort_top = "top"
+
+  (* app.bsky.feed.defs#interaction [event] knownValues (token defs). *)
+
+  (** [app.bsky.feed.defs#requestLess]. *)
+  let request_less = "app.bsky.feed.defs#requestLess"
+
+  (** [app.bsky.feed.defs#requestMore]. *)
+  let request_more = "app.bsky.feed.defs#requestMore"
+
+  (** [app.bsky.feed.defs#clickthroughItem]. *)
+  let clickthrough_item = "app.bsky.feed.defs#clickthroughItem"
+
+  (** [app.bsky.feed.defs#clickthroughAuthor]. *)
+  let clickthrough_author = "app.bsky.feed.defs#clickthroughAuthor"
+
+  (** [app.bsky.feed.defs#clickthroughReposter]. *)
+  let clickthrough_reposter = "app.bsky.feed.defs#clickthroughReposter"
+
+  (** [app.bsky.feed.defs#clickthroughEmbed]. *)
+  let clickthrough_embed = "app.bsky.feed.defs#clickthroughEmbed"
+
+  (** [app.bsky.feed.defs#interactionSeen]. *)
+  let interaction_seen = "app.bsky.feed.defs#interactionSeen"
+
+  (** [app.bsky.feed.defs#interactionLike]. *)
+  let interaction_like = "app.bsky.feed.defs#interactionLike"
+
+  (** [app.bsky.feed.defs#interactionRepost]. *)
+  let interaction_repost = "app.bsky.feed.defs#interactionRepost"
+
+  (** [app.bsky.feed.defs#interactionReply]. *)
+  let interaction_reply = "app.bsky.feed.defs#interactionReply"
+
+  (** [app.bsky.feed.defs#interactionQuote]. *)
+  let interaction_quote = "app.bsky.feed.defs#interactionQuote"
+
+  (** [app.bsky.feed.defs#interactionShare]. *)
+  let interaction_share = "app.bsky.feed.defs#interactionShare"
+
+  (** [app.bsky.feed.defs#interactionFollow]: user followed the author of
+      the feed item. *)
+  let interaction_follow = "app.bsky.feed.defs#interactionFollow"
+
+  (** [app.bsky.feed.defs#interactionUnspecced]: application-defined
+      interaction (describe it in [payload]). *)
+  let interaction_unspecced = "app.bsky.feed.defs#interactionUnspecced"
+
+  (** [app.bsky.feed.defs#interaction] [viewContext] knownValue [feed]. *)
+  let interaction_view_context_feed = "feed"
+
+  (** [app.bsky.feed.defs#interaction] [viewContext] knownValue [thread]. *)
+  let interaction_view_context_thread = "thread"
+
   (* Authors feed comes with either "post" "post"+"reply" or "post"+"reason"
    * Depending on get_post_thread results, might want a type for each
    * combination ie. type feed_post, type feed_reply, feed_repost, feed_like?, feed_follow?
@@ -83,7 +147,9 @@ module Feed = struct
     like_count : int;
     quote_count : int option;
     bookmark_count : int option;
+    view_count : int option;
     indexed_at : string;
+    edited_at : string option;
     viewer : feed_viewer;
     known_likers : known_likers option;
     bookmarked : bool option;
@@ -115,7 +181,15 @@ module Feed = struct
     grandparent_author : Actor.typeahead_profile option;
   }
 
-  type reply_feed = { post : reply_post; reply : reply }
+  (* app.bsky.feed.defs#feedViewPost. [op_thread_post_index] (1-indexed) and
+     [op_thread_post_count] are set only when the post is part of the
+     contiguous OP thread. *)
+  type reply_feed = {
+    post : reply_post;
+    reply : reply;
+    op_thread_post_index : int option;
+    op_thread_post_count : int option;
+  }
 
   type reason = {
     reason_type : string;
@@ -123,8 +197,19 @@ module Feed = struct
     indexed_at : string;
   }
 
-  type repost_feed = { post : repost_post; reason : reason }
-  type post_feed = { post : repost_post }
+  type repost_feed = {
+    post : repost_post;
+    reason : reason;
+    op_thread_post_index : int option;
+    op_thread_post_count : int option;
+  }
+
+  type post_feed = {
+    post : repost_post;
+    op_thread_post_index : int option;
+    op_thread_post_count : int option;
+  }
+
   type get_post_feed = { post : reply_post }
 
   type feed =
@@ -139,7 +224,17 @@ module Feed = struct
     cursor : string;
   }
 
-  type timeline = { cursor : string; feed : feed list }
+  (* [start_cursor] is the getTimeline / getListFeed [startCursor]: pass it
+     as [since] later to fetch only newer items. *)
+  type timeline = {
+    cursor : string;
+    start_cursor : string option;
+    feed : feed list;
+  }
+
+  type post_versions = { uri : string; versions : post list }
+  (** [app.bsky.feed.getPostVersions] output: [versions] newest first,
+      including the current version. *)
 
   let check_for_field field json =
     match json with
@@ -283,7 +378,9 @@ module Feed = struct
     let like_count = int_or_zero json "likeCount" in
     let quote_count = int_opt json "quoteCount" in
     let bookmark_count = int_opt json "bookmarkCount" in
+    let view_count = int_opt json "viewCount" in
     let indexed_at = string_or_empty json "indexedAt" in
+    let edited_at = string_opt json "editedAt" in
     let viewer_json = json |> member "viewer" in
     let viewer = parse_feed_viewer viewer_json in
     let known_likers = parse_known_likers_opt viewer_json in
@@ -299,7 +396,9 @@ module Feed = struct
       like_count;
       quote_count;
       bookmark_count;
+      view_count;
       indexed_at;
+      edited_at;
       viewer;
       known_likers;
       bookmarked = viewer_bool_opt viewer_json "bookmarked";
@@ -400,12 +499,21 @@ module Feed = struct
     let open Yojson.Safe.Util in
     let post = json |> member "post" |> parse_repost_post in
     let reason = json |> member "reason" |> parse_reason in
-    { post; reason }
+    {
+      post;
+      reason;
+      op_thread_post_index = int_opt json "opThreadPostIndex";
+      op_thread_post_count = int_opt json "opThreadPostCount";
+    }
 
   let parse_post_feed json : post_feed =
     let open Yojson.Safe.Util in
     let post = json |> member "post" |> parse_repost_post in
-    { post }
+    {
+      post;
+      op_thread_post_index = int_opt json "opThreadPostIndex";
+      op_thread_post_count = int_opt json "opThreadPostCount";
+    }
 
   let parse_get_post_feed json : get_post_feed =
     let open Yojson.Safe.Util in
@@ -416,7 +524,12 @@ module Feed = struct
     let open Yojson.Safe.Util in
     let post = json |> member "post" |> parse_reply_post in
     let reply = json |> member "reply" |> parse_reply in
-    { post; reply }
+    {
+      post;
+      reply;
+      op_thread_post_index = int_opt json "opThreadPostIndex";
+      op_thread_post_count = int_opt json "opThreadPostCount";
+    }
 
   let parse_feed json : feed =
     let reason_field_check = check_for_field "reason" json in
@@ -438,7 +551,16 @@ module Feed = struct
       | `List xs -> List.map parse_feed xs
       | _ -> []
     in
-    { cursor; feed }
+    { cursor; start_cursor = string_opt json "startCursor"; feed }
+
+  let parse_post_versions json : post_versions =
+    {
+      uri = string_or_empty json "uri";
+      versions =
+        (match Yojson.Safe.Util.member "versions" json with
+        | `List xs -> List.map parse_post xs
+        | _ -> []);
+    }
 
   type thread_context = { root_author_like : string option }
 
@@ -566,9 +688,20 @@ module Feed = struct
   let get_reposted_by_body ~uri ~cid ~limit : (string * string) list =
     [ ("uri", uri); ("cid", cid); ("limit", string_of_int limit) ]
 
-  (** Query-string pairs for [app.bsky.feed.getTimeline]. *)
+  (** Query-string pairs for [app.bsky.feed.getTimeline] with every
+      lexicon param optional: [algorithm] / [limit] / [cursor] / [since]
+      ([since] takes a previous page's [start_cursor]). *)
+  let get_timeline_page_body ?algorithm ?limit ?cursor ?since () :
+      (string * string) list =
+    Client.Client.opt_pair "algorithm" algorithm
+    @ Client.Client.opt_int "limit" limit
+    @ Client.Client.opt_pair "cursor" cursor
+    @ Client.Client.opt_pair "since" since
+
+  (** Query-string pairs for [app.bsky.feed.getTimeline] ([algorithm] and
+      [limit] only; see [get_timeline_page_body] for [cursor] / [since]). *)
   let get_timeline_body ~algorithm ~limit : (string * string) list =
-    [ ("algorithm", algorithm); ("limit", string_of_int limit) ]
+    get_timeline_page_body ~algorithm ~limit ()
 
   (** Query-string pairs for [app.bsky.feed.getFeedSkeleton]. Currently
       sent fields only: required [feed], optional [limit] / [cursor]. *)
@@ -612,11 +745,13 @@ module Feed = struct
       (get_reposted_by_body ~uri ~cid ~limit)
     |> parse_reposted_by_feed
 
-  (** Home timeline via [app.bsky.feed.getTimeline]. *)
-  let get_timeline (s : Session.session) (algorithm : string) (limit : int) :
-      timeline =
+  (** Home timeline via [app.bsky.feed.getTimeline] (session required).
+      Optional [cursor] pages older items; [since] (a previous page's
+      [start_cursor]) returns only newer items. *)
+  let get_timeline ?cursor ?since (s : Session.session) (algorithm : string)
+      (limit : int) : timeline =
     Client.Client.get_json ~session:s "app.bsky.feed.getTimeline"
-      (get_timeline_body ~algorithm ~limit)
+      (get_timeline_page_body ~algorithm ~limit ?cursor ?since ())
     |> parse_timeline
 
   (** Feed skeleton via [app.bsky.feed.getFeedSkeleton] (session required).
@@ -682,6 +817,8 @@ module Feed = struct
     like_count : int option;
     quote_count : int option;
     bookmark_count : int option;
+    view_count : int option;
+    edited_at : string option;
     known_likers : known_likers option;
     bookmarked : bool option;
     thread_muted : bool option;
@@ -711,9 +848,13 @@ module Feed = struct
     posts : post_view list;
   }
 
+  (* app.bsky.feed.defs#interaction. Prefer [make_interaction] so new
+     optional lexicon fields do not break callers. *)
   type interaction = {
     item : string option;
     event : string option;
+    view_context : string option;
+    payload : Yojson.Safe.t option;
     feed_context : string option;
     req_id : string option;
   }
@@ -877,6 +1018,8 @@ module Feed = struct
         (match json |> member "bookmarkCount" with
         | `Int n -> Some n
         | _ -> None);
+      view_count = int_opt json "viewCount";
+      edited_at = string_opt json "editedAt";
       known_likers = parse_known_likers_opt (json |> member "viewer");
       bookmarked = viewer_bool_opt (json |> member "viewer") "bookmarked";
       thread_muted = viewer_bool_opt (json |> member "viewer") "threadMuted";
@@ -939,10 +1082,23 @@ module Feed = struct
           | _ -> []);
     }
 
+  (** Build an [app.bsky.feed.defs#interaction] for [send_interactions].
+      [event] is a knownValue such as [interaction_like],
+      [interaction_follow] or [interaction_unspecced]; [view_context] is
+      [interaction_view_context_feed] / [interaction_view_context_thread];
+      [payload] is application-defined JSON. *)
+  let make_interaction ?item ?event ?view_context ?payload ?feed_context ?req_id
+      () : interaction =
+    { item; event; view_context; payload; feed_context; req_id }
+
   let interaction_to_json (i : interaction) : Yojson.Safe.t =
     let fields =
       (match i.item with Some v -> [ ("item", `String v) ] | None -> [])
       @ (match i.event with Some v -> [ ("event", `String v) ] | None -> [])
+      @ (match i.view_context with
+        | Some v -> [ ("viewContext", `String v) ]
+        | None -> [])
+      @ (match i.payload with Some v -> [ ("payload", v) ] | None -> [])
       @ (match i.feed_context with
         | Some v -> [ ("feedContext", `String v) ]
         | None -> [])
@@ -966,10 +1122,13 @@ module Feed = struct
     @ Client.Client.opt_pair "cursor" cursor
 
   (** Query-string pairs for [app.bsky.feed.getListFeed]. Currently sent
-      fields only: required [list], optional [limit] / [cursor]. *)
-  let get_list_feed_body ~list ?limit ?cursor () : (string * string) list =
+      fields only: required [list], optional [limit] / [cursor] / [since]
+      ([since] takes a previous page's [start_cursor]). *)
+  let get_list_feed_body ~list ?limit ?cursor ?since () : (string * string) list
+      =
     (("list", list) :: Client.Client.opt_int "limit" limit)
     @ Client.Client.opt_pair "cursor" cursor
+    @ Client.Client.opt_pair "since" since
 
   (** Query-string pairs for [app.bsky.feed.getActorFeeds]. Currently sent
       fields only: required [actor], optional [limit] / [cursor]. *)
@@ -1043,11 +1202,18 @@ module Feed = struct
     @ Client.Client.opt_pair "cursor" cursor
 
   (** Query-string pairs for [app.bsky.feed.getQuotes]. Currently sent
-      fields only: required [uri], optional [cid] / [limit] / [cursor]. *)
-  let get_quotes_body ~uri ?cid ?limit ?cursor () : (string * string) list =
+      fields only: required [uri], optional [cid] / [limit] / [cursor] /
+      [sort] ([quotes_sort_latest] / [quotes_sort_top]). *)
+  let get_quotes_body ~uri ?cid ?limit ?cursor ?sort () : (string * string) list
+      =
     (("uri", uri) :: Client.Client.opt_pair "cid" cid)
     @ Client.Client.opt_int "limit" limit
     @ Client.Client.opt_pair "cursor" cursor
+    @ Client.Client.opt_pair "sort" sort
+
+  (** Query-string pairs for [app.bsky.feed.getPostVersions]: required
+      [uri]. *)
+  let get_post_versions_body ~uri () : (string * string) list = [ ("uri", uri) ]
 
   (** Query-string pairs for [app.bsky.feed.getActorLikes]. Currently sent
       fields only: required [actor], optional [limit] / [cursor]. *)
@@ -1103,10 +1269,11 @@ module Feed = struct
       (get_author_feed_body ~actor ?limit ?cursor ?filter ?include_pins ())
     |> parse_timeline
 
-  (** Posts from list [list] (AT URI) via [app.bsky.feed.getListFeed]. *)
-  let get_list_feed ?session ?host ~list ?limit ?cursor () : timeline =
+  (** Posts from list [list] (AT URI) via [app.bsky.feed.getListFeed].
+      [since] (a previous page's [start_cursor]) returns only newer items. *)
+  let get_list_feed ?session ?host ~list ?limit ?cursor ?since () : timeline =
     Client.Client.get_json ?session ?host "app.bsky.feed.getListFeed"
-      (get_list_feed_body ~list ?limit ?cursor ())
+      (get_list_feed_body ~list ?limit ?cursor ?since ())
     |> parse_timeline
 
   (** Parsed [app.bsky.feed.getFeedSkeleton] for [feed] (AT URI). Works
@@ -1157,11 +1324,23 @@ module Feed = struct
     |> parse_search_posts_v2
 
   (** Quotes of [uri] via [app.bsky.feed.getQuotes]. Works without a
-      session against public AppView. *)
-  let get_quotes ?session ?host ~uri ?cid ?limit ?cursor () : quotes =
+      session against public AppView. [sort] is [quotes_sort_latest]
+      (default) or [quotes_sort_top]. *)
+  let get_quotes ?session ?host ~uri ?cid ?limit ?cursor ?sort () : quotes =
     Client.Client.get_json ?session ?host "app.bsky.feed.getQuotes"
-      (get_quotes_body ~uri ?cid ?limit ?cursor ())
+      (get_quotes_body ~uri ?cid ?limit ?cursor ?sort ())
     |> parse_quotes
+
+  (** Edit history of post [uri] via [app.bsky.feed.getPostVersions]:
+      versions the AppView accepted, newest first, including the current
+      one (an unedited post has a single entry). Each version's
+      [edited_at] is when it was indexed ([None] on the original).
+      [session] is optional, as for other AppView reads; the AppView
+      answers [NotFound] for an unknown post. *)
+  let get_post_versions ?session ?host ~uri () : post_versions =
+    Client.Client.get_json ?session ?host "app.bsky.feed.getPostVersions"
+      (get_post_versions_body ~uri ())
+    |> parse_post_versions
 
   (** Posts liked by [actor] via [app.bsky.feed.getActorLikes]. *)
   let get_actor_likes ?session ?host ~actor ?limit ?cursor () : timeline =

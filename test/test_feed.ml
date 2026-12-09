@@ -792,13 +792,261 @@ let test_send_interactions_body _ =
         {
           item = Some "at://did:plc:x/app.bsky.feed.post/1";
           event = Some "app.bsky.feed.defs#interactionLike";
+          view_context = None;
+          payload = None;
           feed_context = None;
           req_id = Some "req1";
         };
       ]
   in
   let open Yojson.Safe.Util in
-  OUnit2.assert_equal 1 (body |> member "interactions" |> to_list |> List.length)
+  OUnit2.assert_equal 1 (body |> member "interactions" |> to_list |> List.length);
+  (* Old-shape interaction: no viewContext / payload keys on the wire. *)
+  let first = body |> member "interactions" |> to_list |> List.hd in
+  OUnit2.assert_equal `Null (first |> member "viewContext");
+  OUnit2.assert_equal `Null (first |> member "payload")
+
+let test_send_interactions_view_context_payload _ =
+  let payload = `Assoc [ ("source", `String "profile-card") ] in
+  let follow =
+    Feed.make_interaction ~item:"at://did:plc:x/app.bsky.feed.post/1"
+      ~event:Feed.interaction_follow
+      ~view_context:Feed.interaction_view_context_thread ~feed_context:"ctx" ()
+  in
+  let unspecced =
+    Feed.make_interaction ~item:"at://did:plc:x/app.bsky.feed.post/2"
+      ~event:Feed.interaction_unspecced
+      ~view_context:Feed.interaction_view_context_feed ~payload ~req_id:"r2" ()
+  in
+  let body = Feed.send_interactions_body [ follow; unspecced ] in
+  let open Yojson.Safe.Util in
+  OUnit2.assert_equal `Null (body |> member "feed");
+  match body |> member "interactions" |> to_list with
+  | [ a; b ] ->
+      OUnit2.assert_equal
+        (`Assoc
+          [
+            ("item", `String "at://did:plc:x/app.bsky.feed.post/1");
+            ("event", `String "app.bsky.feed.defs#interactionFollow");
+            ("viewContext", `String "thread");
+            ("feedContext", `String "ctx");
+          ])
+        a;
+      OUnit2.assert_equal
+        (`Assoc
+          [
+            ("item", `String "at://did:plc:x/app.bsky.feed.post/2");
+            ("event", `String "app.bsky.feed.defs#interactionUnspecced");
+            ("viewContext", `String "feed");
+            ("payload", payload);
+            ("reqId", `String "r2");
+          ])
+        b
+  | _ -> OUnit2.assert_failure "expected two interactions"
+
+let test_interaction_known_values _ =
+  let id x = x in
+  OUnit2.assert_equal ~printer:id "app.bsky.feed.defs#interactionFollow"
+    Feed.interaction_follow;
+  OUnit2.assert_equal ~printer:id "app.bsky.feed.defs#interactionUnspecced"
+    Feed.interaction_unspecced;
+  OUnit2.assert_equal ~printer:id "app.bsky.feed.defs#interactionLike"
+    Feed.interaction_like;
+  OUnit2.assert_equal ~printer:id "app.bsky.feed.defs#requestLess"
+    Feed.request_less;
+  OUnit2.assert_equal ~printer:id "app.bsky.feed.defs#clickthroughEmbed"
+    Feed.clickthrough_embed;
+  OUnit2.assert_equal ~printer:id "feed" Feed.interaction_view_context_feed;
+  OUnit2.assert_equal ~printer:id "thread" Feed.interaction_view_context_thread;
+  OUnit2.assert_equal ~printer:id "latest" Feed.quotes_sort_latest;
+  OUnit2.assert_equal ~printer:id "top" Feed.quotes_sort_top
+
+let test_current_lexicon_query_bodies _ =
+  let post = "at://did:plc:alice/app.bsky.feed.post/3abc" in
+  let list = "at://did:plc:alice/app.bsky.graph.list/mods" in
+  OUnit2.assert_equal
+    [ ("actor", "alice.test"); ("filter", "posts_and_replies_only") ]
+    (Feed.get_author_feed_body ~actor:"alice.test"
+       ~filter:Feed.filter_posts_and_replies_only ());
+  OUnit2.assert_equal [] (Feed.get_timeline_page_body ());
+  OUnit2.assert_equal
+    [ ("since", "start1") ]
+    (Feed.get_timeline_page_body ~since:"start1" ());
+  OUnit2.assert_equal
+    [
+      ("algorithm", "reverse-chronological");
+      ("limit", "20");
+      ("cursor", "c1");
+      ("since", "start1");
+    ]
+    (Feed.get_timeline_page_body ~algorithm:"reverse-chronological" ~limit:20
+       ~cursor:"c1" ~since:"start1" ());
+  OUnit2.assert_equal
+    [ ("list", list); ("limit", "10"); ("cursor", "next"); ("since", "s0") ]
+    (Feed.get_list_feed_body ~list ~limit:10 ~cursor:"next" ~since:"s0" ());
+  OUnit2.assert_equal
+    [ ("uri", post); ("sort", "top") ]
+    (Feed.get_quotes_body ~uri:post ~sort:Feed.quotes_sort_top ());
+  OUnit2.assert_equal
+    [
+      ("uri", post);
+      ("cid", "bafy");
+      ("limit", "10");
+      ("cursor", "q1");
+      ("sort", "latest");
+    ]
+    (Feed.get_quotes_body ~uri:post ~cid:"bafy" ~limit:10 ~cursor:"q1"
+       ~sort:Feed.quotes_sort_latest ());
+  OUnit2.assert_equal
+    [ ("uri", post) ]
+    (Feed.get_post_versions_body ~uri:post ())
+
+let with_fields extra = function
+  | `Assoc fields -> `Assoc (fields @ extra)
+  | other -> other
+
+let test_parse_post_edited_and_view_count _ =
+  let uri = "at://did:plc:abc123xyz0001112223333/app.bsky.feed.post/3k" in
+  let current =
+    post_view_json ~uri ~text:"edited" ()
+    |> with_fields
+         [
+           ("viewCount", `Int 1234);
+           ("editedAt", `String "2026-11-01T00:00:00.000Z");
+         ]
+  in
+  let p = Feed.parse_post current in
+  OUnit2.assert_equal (Some 1234) p.view_count;
+  OUnit2.assert_equal (Some "2026-11-01T00:00:00.000Z") p.edited_at;
+  OUnit2.assert_equal
+    ~printer:(fun x -> x)
+    "2024-01-01T00:00:00.000Z" p.indexed_at;
+  let v = Feed.parse_post_view current in
+  OUnit2.assert_equal (Some 1234) v.view_count;
+  OUnit2.assert_equal (Some "2026-11-01T00:00:00.000Z") v.edited_at;
+  (* Old-shape postView without the new fields still parses. *)
+  let old = post_view_json ~uri ~text:"original" () in
+  let p0 = Feed.parse_post old in
+  OUnit2.assert_equal None p0.view_count;
+  OUnit2.assert_equal None p0.edited_at;
+  let v0 = Feed.parse_post_view old in
+  OUnit2.assert_equal None v0.view_count;
+  OUnit2.assert_equal None v0.edited_at
+
+let test_parse_feed_view_post_op_thread _ =
+  let uri n =
+    Printf.sprintf "at://did:plc:abc123xyz0001112223333/app.bsky.feed.post/%s" n
+  in
+  let op_thread i n =
+    [ ("opThreadPostIndex", `Int i); ("opThreadPostCount", `Int n) ]
+  in
+  let reason =
+    `Assoc
+      [
+        ("$type", `String "app.bsky.feed.defs#reasonRepost");
+        ( "by",
+          `Assoc
+            [
+              ("did", `String "did:plc:bob0000000000000000000000");
+              ("handle", `String "bob.test");
+            ] );
+        ("indexedAt", `String "2024-01-02T00:00:00.000Z");
+      ]
+  in
+  let current =
+    `Assoc
+      [
+        ("cursor", `String "older");
+        ("startCursor", `String "newest");
+        ( "feed",
+          `List
+            [
+              `Assoc
+                ([ ("post", post_view_json ~uri:(uri "a") ~text:"1/3" ()) ]
+                @ op_thread 1 3);
+              `Assoc
+                ([
+                   ("post", post_view_json ~uri:(uri "b") ~text:"2/3" ());
+                   ( "reply",
+                     `Assoc
+                       [
+                         ("root", post_view_json ~uri:(uri "a") ~text:"1/3" ());
+                         ("parent", post_view_json ~uri:(uri "a") ~text:"1/3" ());
+                       ] );
+                 ]
+                @ op_thread 2 3);
+              `Assoc
+                ([
+                   ("post", post_view_json ~uri:(uri "c") ~text:"3/3" ());
+                   ("reason", reason);
+                 ]
+                @ op_thread 3 3);
+            ] );
+      ]
+  in
+  let t = Feed.parse_timeline current in
+  OUnit2.assert_equal ~printer:(fun x -> x) "older" t.cursor;
+  OUnit2.assert_equal (Some "newest") t.start_cursor;
+  (match t.feed with
+  | [ `Post p; `Reply r; `Repost rp ] ->
+      OUnit2.assert_equal (Some 1) p.op_thread_post_index;
+      OUnit2.assert_equal (Some 3) p.op_thread_post_count;
+      OUnit2.assert_equal (Some 2) r.op_thread_post_index;
+      OUnit2.assert_equal (Some 3) r.op_thread_post_count;
+      OUnit2.assert_equal (Some 3) rp.op_thread_post_index;
+      OUnit2.assert_equal (Some 3) rp.op_thread_post_count
+  | _ -> OUnit2.assert_failure "expected post, reply, repost feed items");
+  (* Old-shape page: no startCursor, no opThread fields. *)
+  let old =
+    Feed.parse_timeline
+      (`Assoc
+        [
+          ("cursor", `String "older");
+          ( "feed",
+            `List
+              [
+                `Assoc [ ("post", post_view_json ~uri:(uri "a") ~text:"x" ()) ];
+              ] );
+        ])
+  in
+  OUnit2.assert_equal None old.start_cursor;
+  match old.feed with
+  | [ `Post p ] ->
+      OUnit2.assert_equal None p.op_thread_post_index;
+      OUnit2.assert_equal None p.op_thread_post_count
+  | _ -> OUnit2.assert_failure "expected one post feed item"
+
+let test_parse_post_versions _ =
+  let uri = "at://did:plc:abc123xyz0001112223333/app.bsky.feed.post/3k" in
+  let json =
+    `Assoc
+      [
+        ("uri", `String uri);
+        ( "versions",
+          `List
+            [
+              post_view_json ~uri ~text:"second draft" ()
+              |> with_fields
+                   [ ("editedAt", `String "2026-11-02T00:00:00.000Z") ];
+              post_view_json ~uri ~text:"first draft" ();
+            ] );
+      ]
+  in
+  let v = Feed.parse_post_versions json in
+  OUnit2.assert_equal ~printer:(fun x -> x) uri v.uri;
+  (match v.versions with
+  | [ newest; original ] ->
+      OUnit2.assert_equal
+        ~printer:(fun x -> x)
+        "second draft" newest.record.text;
+      OUnit2.assert_equal (Some "2026-11-02T00:00:00.000Z") newest.edited_at;
+      OUnit2.assert_equal
+        ~printer:(fun x -> x)
+        "first draft" original.record.text;
+      OUnit2.assert_equal None original.edited_at
+  | _ -> OUnit2.assert_failure "expected two versions");
+  let empty = Feed.parse_post_versions (`Assoc [ ("uri", `String uri) ]) in
+  OUnit2.assert_equal 0 (List.length empty.versions)
 
 let test_get_feed_generator_live _ =
   Public_live.skip_unless_public ();
@@ -849,7 +1097,10 @@ let test_author_feed_filter_known_values _ =
     "posts_and_author_threads" Feed.filter_posts_and_author_threads;
   OUnit2.assert_equal
     ~printer:(fun x -> x)
-    "posts_with_video" Feed.filter_posts_with_video
+    "posts_with_video" Feed.filter_posts_with_video;
+  OUnit2.assert_equal
+    ~printer:(fun x -> x)
+    "posts_and_replies_only" Feed.filter_posts_and_replies_only
 
 let test_get_author_feed_page_live _ =
   Public_live.skip_unless_public ();
@@ -886,6 +1137,16 @@ let suite =
          "test_parse_viewer_null_repost" >:: test_parse_viewer_null_repost;
          "test_parse_post_view_embed" >:: test_parse_post_view_embed;
          "test_send_interactions_body" >:: test_send_interactions_body;
+         "test_send_interactions_view_context_payload"
+         >:: test_send_interactions_view_context_payload;
+         "test_interaction_known_values" >:: test_interaction_known_values;
+         "test_current_lexicon_query_bodies"
+         >:: test_current_lexicon_query_bodies;
+         "test_parse_post_edited_and_view_count"
+         >:: test_parse_post_edited_and_view_count;
+         "test_parse_feed_view_post_op_thread"
+         >:: test_parse_feed_view_post_op_thread;
+         "test_parse_post_versions" >:: test_parse_post_versions;
          "test_author_feed_filter_known_values"
          >:: test_author_feed_filter_known_values;
          "test_get_feed_generator_live" >:: test_get_feed_generator_live;
