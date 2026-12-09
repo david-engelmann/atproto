@@ -41,9 +41,49 @@ let test_repo_glob_rejected _ =
 let test_blob_and_include _ =
   let blob = Oauth_scope.parse_one "blob:*/*" in
   OUnit2.assert_equal Oauth_scope.Blob blob.resource;
-  let inc = Oauth_scope.parse_one "include:app.bsky.authBasicFeatures?aud=*" in
+  let inc =
+    Oauth_scope.parse_one
+      "include:app.bsky.authBasicFeatures?aud=did:web:api.bsky.app%23bsky_appview"
+  in
   OUnit2.assert_equal Oauth_scope.Include inc.resource;
-  OUnit2.assert_equal (Some "app.bsky.authBasicFeatures") inc.positional
+  OUnit2.assert_equal (Some "app.bsky.authBasicFeatures") inc.positional;
+  OUnit2.assert_equal
+    ("app.bsky.authBasicFeatures", Some "did:web:api.bsky.app#bsky_appview")
+    (Oauth_scope.include_of inc);
+  OUnit2.assert_equal
+    ("com.example.baz", Some "did:web:example.com#my_service")
+    (Oauth_scope.include_of
+       (Oauth_scope.parse_one
+          "include?aud=did:web:example.com%23my_service&nsid=com.example.baz"));
+  (* include-scope.test.ts: invalid include tokens. *)
+  List.iter
+    (fun bad ->
+      OUnit2.assert_bool bad
+        (match Oauth_scope.parse_one bad with
+        | _ -> false
+        | exception Oauth_scope.Invalid _ -> true))
+    [
+      "include";
+      "include:";
+      "include:com..example";
+      "include:com";
+      "include:nsid";
+      "include:com.example.baz?aud=";
+      "include:com.example.baz?aud=*";
+      "include:com.example.baz?aud=did:web:example.com";
+      "include:com.example.baz?aud=invalid^did";
+      "include:com.example.baz?other=1";
+      "include:com.example.baz?nsid=com.example.bar";
+      "rpc:com.example.foo?aud=did:web:example.com";
+      "rpc:com.example.foo?aud=did:key:zQ3sh%23x";
+      "rpc:com.example.foo?aud=*&aud=did:web:example.com%23svc";
+    ];
+  ignore
+    (Oauth_scope.parse_one
+       "rpc:com.example.foo?aud=did:web:localhost%253A2584%23svc");
+  ignore
+    (Oauth_scope.parse_one
+       "rpc:com.example.foo?aud=did:plc:ewvi7nxzyoun6zhxrhs64oiz%23atproto_labeler")
 
 let test_account_identity _ =
   let acc = Oauth_scope.parse_one "account:email?action=read" in
@@ -74,6 +114,8 @@ let test_metadata_parses_granular _ =
   in
   Atproto.Oauth.Oauth.validate_metadata meta
 
+let appview = "did:web:api.bsky.app#bsky_appview"
+
 let test_official_permission_sets _ =
   List.iter
     (fun nsid ->
@@ -82,7 +124,9 @@ let test_official_permission_sets _ =
     Oauth_scope.official_include_nsids;
   OUnit2.assert_bool "unknown include"
     (not (Oauth_scope.is_official_include "app.bsky.authBasicFeatures"));
-  (match Oauth_scope.expand_include_nsid "app.bsky.authCreatePosts" with
+  (match
+     Oauth_scope.expand_include_nsid ~aud:appview "app.bsky.authCreatePosts"
+   with
   | None -> OUnit2.assert_failure "expected bundled authCreatePosts"
   | Some scopes ->
       OUnit2.assert_bool "expands repo:post"
@@ -97,7 +141,9 @@ let test_official_permission_sets _ =
              s.Oauth_scope.resource = Oauth_scope.Rpc
              && s.Oauth_scope.positional = Some "app.bsky.video.uploadVideo")
            scopes));
-  (match Oauth_scope.expand_include_nsid "app.bsky.authFullApp" with
+  (match
+     Oauth_scope.expand_include_nsid ~aud:appview "app.bsky.authFullApp"
+   with
   | None -> OUnit2.assert_failure "expected bundled authFullApp"
   | Some scopes ->
       OUnit2.assert_bool "expands repo:referencelistoptout"
@@ -114,13 +160,28 @@ let test_official_permission_sets _ =
              && s.Oauth_scope.positional
                 = Some "app.bsky.bookmark.createBookmark")
            scopes));
-  (match Oauth_scope.expand_include_nsid "app.bsky.authViewAll" with
+  (match
+     Oauth_scope.expand_include_nsid ~aud:appview "app.bsky.authViewAll"
+   with
   | None -> OUnit2.assert_failure "expected bundled authViewAll"
   | Some scopes ->
       OUnit2.assert_bool "authViewAll is rpc-only"
-        (List.for_all
-           (fun s -> s.Oauth_scope.resource = Oauth_scope.Rpc)
-           scopes));
+        (scopes <> []
+        && List.for_all
+             (fun s ->
+               s.Oauth_scope.resource = Oauth_scope.Rpc
+               && Oauth_scope.aud_of s = [ appview ])
+             scopes));
+  (* Without the include's aud, inheritAud rpc permissions are dropped
+     (upstream IncludeScope); repo permissions stay. *)
+  (match Oauth_scope.expand_include_nsid "app.bsky.authCreatePosts" with
+  | None -> OUnit2.assert_failure "expected bundled authCreatePosts"
+  | Some scopes ->
+      OUnit2.assert_bool "no rpc without aud"
+        (scopes <> []
+        && List.for_all
+             (fun s -> s.Oauth_scope.resource = Oauth_scope.Repo)
+             scopes));
   match Oauth_scope.expand_include_nsid "app.bsky.authDeleteContent" with
   | None -> OUnit2.assert_failure "expected bundled authDeleteContent"
   | Some scopes ->
@@ -154,7 +215,10 @@ let test_chat_scopes _ =
     (Oauth_scope.has_chat Oauth_scope.default_chat_scope);
   OUnit2.assert_bool "generic is not chat"
     (not (Oauth_scope.has_chat "atproto transition:generic"));
-  match Oauth_scope.expand_include_nsid Oauth_scope.full_chat_client_nsid with
+  match
+    Oauth_scope.expand_include_nsid ~aud:"did:web:api.bsky.chat#bsky_chat"
+      Oauth_scope.full_chat_client_nsid
+  with
   | None -> OUnit2.assert_failure "expected bundled authFullChatClient"
   | Some scopes ->
       OUnit2.assert_bool "expands listConvos"
@@ -419,6 +483,91 @@ let calendar_set =
          {"type":"permission","resource":"space","spaceType":"com.example.calendar.group","bogus":true}
        ]}}}|})
 
+(* include-scope.test.ts [buildPermissions]: what an include of
+   com.example.calendar.auth grants, per permission. *)
+let expand ?aud perms =
+  Atproto.Lexicon.Lexicon.parse_permission_set
+    (Yojson.Safe.from_string
+       (Printf.sprintf
+          {|{"lexicon":1,"id":"com.example.calendar.auth","defs":{"main":{"type":"permission-set","permissions":[%s]}}}|}
+          (String.concat "," perms)))
+  |> Oauth_scope.expand_include ?aud
+  |> List.map Oauth_scope.to_string
+
+let test_include_expansion_vectors _ =
+  let eq ?aud expected perms =
+    assert_equal ~printer:(String.concat " ") expected (expand ?aud perms)
+  in
+  let foo = "did:web:example.com#foo" in
+  (* blob, account, identity: never through a permission set *)
+  eq [] [ {|{"type":"permission","resource":"blob","accept":["image/*"]}|} ];
+  eq []
+    [
+      {|{"type":"permission","resource":"account","attr":"email","action":["read"]}|};
+    ];
+  eq [] [ {|{"type":"permission","resource":"identity","attr":"handle"}|} ];
+  (* rpc *)
+  eq
+    [ "rpc:com.example.calendar.listEvents?aud=*" ]
+    [
+      {|{"type":"permission","resource":"rpc","aud":"*","lxm":["com.example.calendar.listEvents"]}|};
+    ];
+  eq ~aud:foo
+    [
+      "rpc:com.example.calendar.listEvents?aud=did:web:example.com%23foo";
+      "rpc:com.example.calendar.getEventDetails?aud=did:web:example.com%23foo";
+    ]
+    [
+      {|{"type":"permission","resource":"rpc","inheritAud":true,"lxm":["com.example.calendar.listEvents"]}|};
+      {|{"type":"permission","resource":"rpc","inheritAud":true,"lxm":["com.example.calendar.getEventDetails"]}|};
+    ];
+  List.iter
+    (fun p -> eq ~aud:"did:web:example.com#bar" [] [ p ])
+    [
+      {|{"type":"permission","resource":"rpc","aud":"did:web:example.com#foo","lxm":["com.example.calendar.listEvents"]}|};
+      {|{"type":"permission","resource":"rpc","aud":"*","lxm":"com.example.calendar.listEvents"}|};
+      {|{"type":"permission","resource":"rpc","aud":"*","lxm":["com.example.calendar.listEvents"],"extra":"property"}|};
+      {|{"type":"permission","resource":"rpc","aud":"*"}|};
+      {|{"type":"permission","resource":"rpc","lxm":["com.example.calendar.listEvents"]}|};
+      {|{"type":"permission","resource":"rpc"}|};
+      {|{"type":"permission","resource":"rpc","aud":"did:web:example.com#foo","inheritAud":true,"lxm":["com.example.calendar.listEvents"]}|};
+      {|{"type":"permission","resource":"rpc","aud":"*","lxm":["com.atproto.moderation.createReport"]}|};
+      {|{"type":"permission","resource":"rpc","aud":"*","lxm":["*"]}|};
+      {|{"type":"permission","resource":"rpc","aud":"*","inheritAud":false,"lxm":["com.example.calendar.listEvents"]}|};
+    ];
+  eq []
+    [
+      {|{"type":"permission","resource":"rpc","inheritAud":true,"lxm":["com.example.calendar.listEvents"]}|};
+    ];
+  (* repo *)
+  eq
+    [ "repo:com.example.calendar.event" ]
+    [
+      {|{"type":"permission","resource":"repo","collection":["com.example.calendar.event"],"action":["create","update","delete"]}|};
+    ];
+  eq
+    [
+      "repo:com.example.calendar.event?action=update&action=delete";
+      "repo:com.example.calendar.event?action=create&action=delete";
+      "repo:com.example.calendar.rsvp?action=create&action=delete";
+    ]
+    [
+      {|{"type":"permission","resource":"repo","collection":["com.example.calendar.event"],"action":["delete","update"]}|};
+      {|{"type":"permission","resource":"repo","collection":["com.example.calendar.rsvp","com.example.calendar.event"],"action":["delete","create"]}|};
+    ];
+  List.iter
+    (fun p -> eq [] [ p ])
+    [
+      {|{"type":"permission","resource":"repo","collection":"com.example.calendar.event","action":["create"]}|};
+      {|{"type":"permission","resource":"repo","collection":["com.example.calendar.event"],"action":"all"}|};
+      {|{"type":"permission","resource":"repo","collection":["com.example.calendar.event"],"action":["create","update","manage"]}|};
+      {|{"type":"permission","resource":"repo","collection":["app.bsky.feed.post"],"action":["create"]}|};
+      {|{"type":"permission","resource":"repo","collection":["com.example.calendar.event","app.bsky.feed.post"]}|};
+      {|{"type":"permission","resource":"repo","collection":["*"]}|};
+      {|{"type":"permission","resource":"repo","action":["create"]}|};
+      {|{"type":"permission","resource":"repo","collection":["com.example.calendar.event"],"extra":1}|};
+    ]
+
 let test_space_include _ =
   assert_equal ~printer:(String.concat " ")
     [
@@ -496,6 +645,7 @@ let suite =
          "test_space_matches" >:: test_space_matches;
          "test_space_issuance" >:: test_space_issuance;
          "test_space_include" >:: test_space_include;
+         "test_include_expansion_vectors" >:: test_include_expansion_vectors;
          "test_space_wire_edges" >:: test_space_wire_edges;
        ]
 

@@ -101,6 +101,56 @@ module Oauth_scope = struct
 
   let is_wildcard = function "*" -> true | _ -> false
 
+  let starts_with ~prefix s =
+    String.length s >= String.length prefix
+    && String.sub s 0 (String.length prefix) = prefix
+
+  (* RFC 3986 fragment: pchar / "/" / "?", with %XX escapes. *)
+  let is_uri_fragment f =
+    let n = String.length f in
+    let hex c =
+      match c with '0' .. '9' | 'a' .. 'f' | 'A' .. 'F' -> true | _ -> false
+    in
+    let rec go i =
+      if i >= n then true
+      else
+        match f.[i] with
+        | 'a' .. 'z'
+        | 'A' .. 'Z'
+        | '0' .. '9'
+        | '-' | '.' | '_' | '~' | '!' | '$' | '&' | '\'' | '(' | ')' | '*' | '+'
+        | ',' | ';' | '=' | ':' | '@' | '/' | '?' ->
+            go (i + 1)
+        | '%' -> i + 2 < n && hex f.[i + 1] && hex f.[i + 2] && go (i + 3)
+        | _ -> false
+    in
+    go 0
+
+  (** A [did:plc] or [did:web] (no path; a port only on [localhost]) with
+      a non-empty [#fragment], as upstream [isAtprotoDidRefAbsolute]: the
+      audience of an [rpc] or [include] scope. *)
+  let is_atproto_did_ref (s : string) : bool =
+    match String.index_opt s '#' with
+    | None -> false
+    | Some i ->
+        let did = String.sub s 0 i in
+        let frag = String.sub s (i + 1) (String.length s - i - 1) in
+        frag <> ""
+        && (not (String.contains frag '#'))
+        && is_uri_fragment frag
+        && Syntax.Syntax.is_valid_did did
+        && (starts_with ~prefix:"did:plc:" did
+           ||
+           let host = String.sub did 8 (String.length did - 8) in
+           starts_with ~prefix:"did:web:" did
+           && (not (String.contains host ':'))
+           &&
+           match String.index_opt (String.lowercase_ascii host) '%' with
+           | None -> true
+           | Some _ ->
+               starts_with ~prefix:"localhost%3a" (String.lowercase_ascii host)
+           )
+
   type scope = t
 
   (** [space:] permissions ({e experimental}), as merged with permissioned
@@ -351,12 +401,21 @@ module Oauth_scope = struct
         t list =
       String.split_on_char ' ' scope
       |> List.concat_map (fun token ->
-             let head, _ = split_once (String.trim token) '?' in
+             let head, query = split_once (String.trim token) '?' in
              match split_once head ':' with
-             | "include", Some nsid -> (
-                 match get_permission_set (pct_decode nsid) with
+             | "include", positional -> (
+                 let nsid =
+                   match positional with
+                   | Some n -> Some (pct_decode n)
+                   | None ->
+                       param_one "nsid"
+                         (match query with
+                         | Some q -> parse_params q
+                         | None -> [])
+                 in
+                 match Option.bind nsid get_permission_set with
                  | Some (set : Lexicon.Lexicon.permission_set) ->
-                     of_permission_set { set with id = Some (pct_decode nsid) }
+                     of_permission_set { set with id = nsid }
                  | None -> [])
              | _ -> Option.to_list (of_string_opt token))
 
@@ -460,6 +519,10 @@ module Oauth_scope = struct
         let auds = aud_of s in
         if lxms = [] then fail "rpc scope requires lxm";
         if auds = [] then fail "rpc scope requires aud";
+        (match auds with
+        | [ a ] when is_wildcard a || is_atproto_did_ref a -> ()
+        | [ a ] -> fail ("rpc aud must be * or a DID with a #fragment: " ^ a)
+        | _ -> fail "rpc scope takes a single aud");
         let lxm_star = List.exists is_wildcard lxms in
         let aud_star = List.exists is_wildcard auds in
         if lxm_star && aud_star then
@@ -482,11 +545,22 @@ module Oauth_scope = struct
               fail ("account attr must be email|repo|status: " ^ a)
         | None, None -> fail "account scope requires attr")
     | Include -> (
-        match s.positional with
-        | Some nsid ->
+        List.iter
+          (fun (k, _) ->
+            if k <> "aud" && k <> "nsid" then
+              fail ("unknown include scope parameter " ^ k))
+          s.params;
+        (match params_get "aud" s.params with
+        | [] -> ()
+        | [ a ] when is_atproto_did_ref a -> ()
+        | [ a ] -> fail ("include aud must be a DID with a #fragment: " ^ a)
+        | _ -> fail "include scope takes a single aud");
+        match (s.positional, params_get "nsid" s.params) with
+        | Some nsid, [] | None, [ nsid ] ->
             if not (Syntax.Syntax.is_valid_nsid nsid) then
               fail ("include positional must be an NSID: " ^ nsid)
-        | None -> fail "include scope requires a permission-set NSID")
+        | Some _, _ :: _ -> fail "include scope names its NSID twice"
+        | None, _ -> fail "include scope requires a permission-set NSID")
     | Other "space" -> ignore (Space.of_scope s)
     | Blob | Other _ -> ()
 
@@ -551,31 +625,116 @@ module Oauth_scope = struct
   let is_official_include (nsid : string) : bool =
     List.mem nsid official_include_nsids
 
-  (** Expand one lexicon [permission] into granular scope tokens. A
-      [space] permission needs [include_nsid] (the set's NSID) for its
-      authority check, and is dropped without it. *)
-  let scopes_of_permission ?include_nsid (p : Lexicon.Lexicon.permission) :
-      t list =
-    match p.resource with
-    | "repo" ->
-        let collections = if p.collection = [] then [ "*" ] else p.collection in
-        let actions = if p.action = [] then [] else p.action in
-        List.map
-          (fun collection ->
-            {
-              resource = Repo;
-              positional = Some collection;
-              params = List.map (fun a -> ("action", a)) actions;
-            })
-          collections
-    | "rpc" ->
-        let lxms = if p.lxm = [] then [ "*" ] else p.lxm in
-        let aud =
-          match p.inherit_aud with Some true -> [ ("aud", "*") ] | _ -> []
+  (** The permission-set NSID and [aud] of an [include] token
+      ([include:<nsid>] or [include?nsid=<nsid>]). *)
+  let include_of (s : t) : string * string option =
+    match (s.positional, param_one "nsid" s.params) with
+    | Some nsid, _ | None, Some nsid -> (nsid, param_one "aud" s.params)
+    | None, None -> fail "include scope requires a permission-set NSID"
+
+  let repo_actions = [ "create"; "update"; "delete" ]
+
+  (* A permission-set entry read as upstream [LexPermissionSyntax] +
+     [Parser.parse]: only the resource's own keys; multi-valued keys are
+     non-empty arrays of valid strings, single keys plain strings. *)
+  let lex_keys (p : Lexicon.Lexicon.permission) =
+    List.filter (fun (k, _) -> k <> "type" && k <> "resource") p.fields
+
+  let lex_multi keys k ~valid =
+    match List.assoc_opt k keys with
+    | None -> Some []
+    | Some (`List (_ :: _ as xs)) ->
+        let ss =
+          List.filter_map
+            (function `String s when valid s -> Some s | _ -> None)
+            xs
         in
-        List.map
-          (fun lxm -> { resource = Rpc; positional = Some lxm; params = aud })
-          lxms
+        if List.length ss = List.length xs then Some ss else None
+    | Some _ -> None
+
+  let normalize_multi xs =
+    if List.length xs > 1 && List.mem "*" xs then [ "*" ]
+    else List.sort_uniq String.compare xs
+
+  let nsid_or_star x = is_wildcard x || Syntax.Syntax.is_valid_nsid x
+
+  (** Expand one lexicon [permission] into granular scope tokens, with
+      the rules upstream applies to a permission set ([IncludeScope]):
+
+      - [repo]: [collection] (required) and [action] (a subset of
+        create / update / delete; all when absent) only;
+      - [rpc]: [lxm] (required) and [aud], which must be [*]; with
+        [inheritAud: true] and no [aud], the [include:] token's [aud]
+        (given here as [aud]) is used, and without one the permission is
+        dropped;
+      - [space]: see {!Space.of_permission};
+      - with [include_nsid], every collection / method / space type must
+        be under the set's authority ({!Space.is_parent_authority});
+      - anything else (other resources, unknown keys, malformed values)
+        is dropped.
+
+      A [space] permission needs [include_nsid]. Results are one token
+      per collection / method, which grants the same as upstream's
+      combined token. *)
+  let scopes_of_permission ?include_nsid ?aud (p : Lexicon.Lexicon.permission) :
+      t list =
+    let keys = lex_keys p in
+    let only allowed = List.for_all (fun (k, _) -> List.mem k allowed) keys in
+    let authorized nsids =
+      match include_nsid with
+      | None -> true
+      | Some include_nsid ->
+          List.for_all (Space.is_parent_authority ~include_nsid) nsids
+    in
+    match p.resource with
+    | "repo" -> (
+        match
+          ( only [ "collection"; "action" ],
+            lex_multi keys "collection" ~valid:nsid_or_star,
+            lex_multi keys "action" ~valid:(fun a -> List.mem a repo_actions) )
+        with
+        | true, Some (_ :: _ as collections), Some actions
+          when authorized collections ->
+            let actions =
+              List.filter
+                (fun a -> actions = [] || List.mem a actions)
+                repo_actions
+            in
+            let params =
+              if List.length actions = List.length repo_actions then []
+              else List.map (fun a -> ("action", a)) actions
+            in
+            List.map
+              (fun c -> { resource = Repo; positional = Some c; params })
+              (normalize_multi collections)
+        | _ -> [])
+    | "rpc" -> (
+        let inherit_aud = List.assoc_opt "inheritAud" keys in
+        let declared_aud = List.assoc_opt "aud" keys in
+        let keys, aud =
+          match (inherit_aud, declared_aud, aud) with
+          | Some (`Bool true), None, Some a ->
+              (List.remove_assoc "inheritAud" keys, Some a)
+          | _, Some (`String a), _ when is_wildcard a -> (keys, Some a)
+          | _ -> (keys, None)
+        in
+        match
+          ( aud,
+            List.for_all (fun (k, _) -> k = "lxm" || k = "aud") keys,
+            lex_multi keys "lxm" ~valid:nsid_or_star )
+        with
+        | Some aud, true, Some (_ :: _ as lxms)
+          when authorized lxms
+               && not (is_wildcard aud && List.exists is_wildcard lxms) ->
+            List.map
+              (fun lxm ->
+                {
+                  resource = Rpc;
+                  positional = Some lxm;
+                  params = [ ("aud", aud) ];
+                })
+              (normalize_multi lxms)
+        | _ -> [])
     | "space" -> (
         match include_nsid with
         | Some include_nsid ->
@@ -584,20 +743,27 @@ module Oauth_scope = struct
         | None -> [])
     | _ -> []
 
-  (** Expand a parsed permission-set into granular scope tokens. *)
-  let expand_include (set : Lexicon.Lexicon.permission_set) : t list =
-    List.concat
-      (List.map (scopes_of_permission ?include_nsid:set.id) set.permissions)
+  (** Expand a parsed permission-set, as an [include:] of [set.id] (with
+      that token's [aud], if any) grants it. *)
+  let expand_include ?aud (set : Lexicon.Lexicon.permission_set) : t list =
+    List.concat_map
+      (scopes_of_permission ?include_nsid:set.id ?aud)
+      set.permissions
 
-  (** Expand a bundled official permission-set NSID, or [None] if unknown. *)
-  let expand_include_nsid (nsid : string) : t list option =
+  (** Expand a bundled official permission-set NSID, or [None] if
+      unknown. Pass the [include:] token's [aud] (e.g.
+      [did:web:api.bsky.app#bsky_appview]): the official sets' [rpc]
+      permissions inherit it, and are dropped without it. *)
+  let expand_include_nsid ?aud (nsid : string) : t list option =
     match List.assoc_opt nsid Lexicon.Lexicon.official_lexicons with
     | None -> None
     | Some body ->
+        let set =
+          Lexicon.Lexicon.parse_permission_set (Yojson.Safe.from_string body)
+        in
         Some
-          (expand_include
-             (Lexicon.Lexicon.parse_permission_set
-                (Yojson.Safe.from_string body)))
+          (expand_include ?aud
+             { set with id = Some (Option.value set.id ~default:nsid) })
 
   (** Parse and validate one scope token. Raises [Invalid]. *)
   let parse_one (raw : string) : t =

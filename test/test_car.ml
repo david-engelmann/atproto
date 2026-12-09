@@ -133,6 +133,32 @@ let test_dag_cbor_hard_types _ =
   in
   OUnit2.assert_equal 2 (List.length seq)
 
+(* Upstream decodes DRISL with cborg [strict] + [rejectDuplicateMapKeys]:
+   every value has exactly one accepted encoding. *)
+let test_dag_cbor_strict_decode _ =
+  let rejects what bytes =
+    match Dag_cbor.decode bytes with
+    | _ -> OUnit2.assert_failure (what ^ " accepted")
+    | exception Dag_cbor.Decode_error _ -> ()
+  in
+  rejects "uint 1 in a 1-byte argument" "\x18\x01";
+  rejects "uint 255 in a 2-byte argument" "\x19\x00\xff";
+  rejects "uint 65535 in a 4-byte argument" "\x1a\x00\x00\xff\xff";
+  rejects "uint 2^32-1 in an 8-byte argument"
+    "\x1b\x00\x00\x00\x00\xff\xff\xff\xff";
+  rejects "negint in a long form" "\x38\x00";
+  rejects "text length in a long form" "\x78\x01a";
+  rejects "map length in a long form" "\xb8\x01\x61a\x01";
+  rejects "uint above int64" "\x1b\x80\x00\x00\x00\x00\x00\x00\x00";
+  rejects "duplicate key" "\xa2\x61a\x01\x61a\x02";
+  rejects "indefinite map" "\xbf\x61a\x01\xff";
+  OUnit2.assert_equal (Dag_cbor.Int 24) (Dag_cbor.decode "\x18\x18");
+  OUnit2.assert_equal (Dag_cbor.Int 256) (Dag_cbor.decode "\x19\x01\x00");
+  OUnit2.assert_equal (Dag_cbor.Int64 0x1_0000_0000L)
+    (Dag_cbor.decode "\x1b\x00\x00\x00\x01\x00\x00\x00\x00");
+  OUnit2.assert_equal (Dag_cbor.Int64 Int64.min_int)
+    (Dag_cbor.decode "\x3b\x7f\xff\xff\xff\xff\xff\xff\xff")
+
 let test_dag_cbor_of_yojson _ =
   let json =
     `Assoc
@@ -194,6 +220,7 @@ let suite =
          "test_dag_cbor_ipld_key_sort" >:: test_dag_cbor_ipld_key_sort;
          "test_dag_cbor_cid_tag" >:: test_dag_cbor_cid_tag;
          "test_dag_cbor_hard_types" >:: test_dag_cbor_hard_types;
+         "test_dag_cbor_strict_decode" >:: test_dag_cbor_strict_decode;
          "test_dag_cbor_of_yojson" >:: test_dag_cbor_of_yojson;
          "test_dag_cbor_to_yojson" >:: test_dag_cbor_to_yojson;
        ]

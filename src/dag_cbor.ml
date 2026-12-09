@@ -136,14 +136,20 @@ module Dag_cbor = struct
     let b = Char.code s.[off] in
     let major = b lsr 5 in
     let addl = b land 0x1f in
+    (* Arguments must use the shortest form (DAG-CBOR / DRISL, and
+       upstream's [strict] decode), so each value has one encoding. *)
+    let minimal n floor =
+      if n < floor then fail "integer encoded in more bytes than necessary";
+      n
+    in
     let read_len addl i =
       if addl < 24 then (addl, i)
       else if addl = 24 then (
         if i >= String.length s then fail "truncated arg";
-        (Char.code s.[i], i + 1))
+        (minimal (Char.code s.[i]) 24, i + 1))
       else if addl = 25 then (
         if i + 1 >= String.length s then fail "truncated arg";
-        ((Char.code s.[i] lsl 8) lor Char.code s.[i + 1], i + 2))
+        (minimal ((Char.code s.[i] lsl 8) lor Char.code s.[i + 1]) 0x100, i + 2))
       else if addl = 26 then (
         if i + 3 >= String.length s then fail "truncated arg";
         let n =
@@ -152,7 +158,7 @@ module Dag_cbor = struct
           lor (Char.code s.[i + 2] lsl 8)
           lor Char.code s.[i + 3]
         in
-        (n, i + 4))
+        (minimal n 0x10000, i + 4))
       else if addl = 27 then (
         if i + 7 >= String.length s then fail "truncated arg";
         let rec acc k n =
@@ -160,21 +166,23 @@ module Dag_cbor = struct
         in
         let n = acc 0 0 in
         if n < 0 then fail "length too large";
-        (n, i + 8))
+        (minimal n 0x1_0000_0000, i + 8))
       else fail "indefinite lengths are not allowed in DAG-CBOR"
     in
     match major with
     | 0 ->
-        if addl = 27 then
+        if addl = 27 then (
           let n, i = read_int64 s (off + 1) in
-          (Int64 n, i)
+          if Int64.compare n 0L < 0 then fail "integer outside the int64 range";
+          (Int64 n, i))
         else
           let n, i = read_len addl (off + 1) in
           (Int n, i)
     | 1 ->
-        if addl = 27 then
+        if addl = 27 then (
           let n, i = read_int64 s (off + 1) in
-          (Int64 (Int64.sub (Int64.neg n) 1L), i)
+          if Int64.compare n 0L < 0 then fail "integer outside the int64 range";
+          (Int64 (Int64.sub (Int64.neg n) 1L), i))
         else
           let n, i = read_len addl (off + 1) in
           (Int (-1 - n), i)
@@ -211,6 +219,13 @@ module Dag_cbor = struct
             take (n - 1) i ((key, v) :: acc)
         in
         let fields, i = take count i [] in
+        let rec unique = function
+          | a :: (b :: _ as rest) ->
+              if String.equal a b then fail ("duplicate map key " ^ a);
+              unique rest
+          | _ -> ()
+        in
+        unique (List.sort String.compare (List.map fst fields));
         (Map fields, i)
     | 6 ->
         let tag, i = read_len addl (off + 1) in
@@ -246,7 +261,11 @@ module Dag_cbor = struct
           (Int64.logor (Int64.shift_left n 8)
              (Int64.of_int (Char.code s.[i + k])))
     in
-    (acc 0 0L, i + 8)
+    let n = acc 0 0L in
+    (* 8-byte form only for values that need it (unsigned compare). *)
+    if Int64.compare (Int64.shift_right_logical n 32) 0L = 0 then
+      fail "integer encoded in more bytes than necessary";
+    (n, i + 8)
 
   (** Decode a single DAG-CBOR value. Fails on trailing bytes. *)
   let decode (s : string) : value =
