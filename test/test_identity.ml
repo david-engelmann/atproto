@@ -30,7 +30,7 @@ let test_resolve_handle_live _ =
         OUnit2.assert_bool "resolveHandle did not return a DID"
           (String.length resolved.did > 8
           && String.sub resolved.did 0 4 = "did:"))
-  with exn -> skip_if true ("resolveHandle skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "resolveHandle skipped: " exn
 
 let test_resolve_did_key_offline _ =
   let did = "did:key:zQ3shokFTS3brHcDQmzNVwDs7LnAKgaM92hjiJe7iJqpNkYdo" in
@@ -51,8 +51,7 @@ let test_resolve_actor_live _ =
         OUnit2.assert_bool "missing DID" (String.length ident.did > 8);
         OUnit2.assert_bool "missing PDS"
           (match ident.pds with Some p -> String.length p > 0 | None -> false))
-  with exn ->
-    skip_if true ("Identity.resolve skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "Identity.resolve skipped: " exn
 
 let test_parse_identity_info _ =
   let json =

@@ -135,7 +135,7 @@ let test_subscribe_url _ =
     (Label.subscribe_url ~host:"mod.example.com" ~cursor:0L ());
   OUnit2.assert_equal
     ~printer:(fun x -> x)
-    "wss://bsky.network/xrpc/com.atproto.label.subscribeLabels"
+    "wss://mod.bsky.app/xrpc/com.atproto.label.subscribeLabels"
     (Label.subscribe_url ());
   OUnit2.assert_equal
     ~printer:(fun x -> x)
@@ -167,7 +167,7 @@ let test_subscribe_one_live _ =
         | `Labels _ | `Info _ | `Error _ | `Unknown _ ->
             OUnit2.assert_bool "decoded subscribeLabels" true
       with exn ->
-        skip_if true ("subscribeLabels skipped: " ^ Printexc.to_string exn))
+        Public_live.skip_on_host_error "subscribeLabels skipped: " exn)
 
 let test_json_sig_roundtrip _ =
   let json =

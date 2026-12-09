@@ -514,7 +514,7 @@ let test_resolve_live _ =
     OUnit2.assert_bool "expected a PDS service"
       (match Did_plc.pds_endpoint doc with Some _ -> true | None -> false)
   with exn ->
-    skip_if true ("plc.directory request skipped: " ^ Printexc.to_string exn)
+    Public_live.skip_on_host_error "plc.directory request skipped: " exn
 
 let test_live_chain_structure _ =
   Public_live.skip_unless_public ();
@@ -522,7 +522,7 @@ let test_live_chain_structure _ =
   let ops =
     try Did_plc.resolve_log did
     with exn ->
-      skip_if true ("plc log fetch skipped: " ^ Printexc.to_string exn);
+      Public_live.skip_on_host_error "plc log fetch skipped: " exn;
       []
   in
   OUnit2.assert_bool "expected a non-empty PLC log" (ops <> []);

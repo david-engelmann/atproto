@@ -38,13 +38,22 @@ module Did_web = struct
       Cohttp_client.create_headers_from_pairs
         [ Cohttp_client.application_json_setting_tuple ]
     in
-    let body =
-      Lwt_main.run (Cohttp_client.get_request_with_headers url headers)
+    let status, body =
+      Lwt_main.run (Cohttp_client.get_with_status url headers)
     in
     match Error.Error.of_body body with
     | Some e -> failwith ("Did_web.resolve: " ^ Error.Error.to_string e)
+    | None when status >= 400 ->
+        failwith (Printf.sprintf "Did_web.resolve: HTTP %d for %s" status url)
     | None -> Yojson.Safe.from_string body
 
-  (** Fetch and parse the [did:web:] document. *)
-  let resolve (did : string) : did_document = parse_document (resolve_json did)
+  (** Fetch and parse the [did:web:] document. Fails when the document's
+      [id] is not [did]. *)
+  let resolve (did : string) : did_document =
+    let doc = parse_document (resolve_json did) in
+    if doc.id <> did then
+      failwith
+        (Printf.sprintf "Did_web.resolve: document id %S does not match %s"
+           doc.id did);
+    doc
 end

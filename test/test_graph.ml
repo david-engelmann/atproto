@@ -456,8 +456,7 @@ let test_relationships_live _ =
             ()
         in
         OUnit2.assert_bool "relationships" (List.length rels.relationships >= 0))
-  with exn ->
-    skip_if true ("getRelationships skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "getRelationships skipped: " exn
 
 let test_search_starter_packs_live _ =
   Public_live.skip_unless_public ();
@@ -466,7 +465,7 @@ let test_search_starter_packs_live _ =
         let packs = Graph.search_starter_packs ~q:"bluesky" ~limit:3 () in
         OUnit2.assert_bool "starter packs" (List.length packs.starter_packs >= 0))
   with exn ->
-    skip_if true ("searchStarterPacks skipped: " ^ Printexc.to_string exn)
+    Public_live.skip_on_host_error "searchStarterPacks skipped: " exn
 
 let test_parse_list_opt_out_fields _ =
   let json =
@@ -732,7 +731,7 @@ let test_search_starter_packs_v2_live _ =
         OUnit2.assert_bool "starter packs v2"
           (List.length packs.starter_packs >= 0))
   with exn ->
-    skip_if true ("searchStarterPacksV2 skipped: " ^ Printexc.to_string exn)
+    Public_live.skip_on_host_error "searchStarterPacksV2 skipped: " exn
 
 let suite =
   "suite"

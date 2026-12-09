@@ -313,8 +313,7 @@ let test_describe_server_public _ =
         OUnit2.assert_bool "server did"
           (String.length desc.did > 4
           && List.length desc.available_user_domains >= 0))
-  with exn ->
-    skip_if true ("describeServer skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "describeServer skipped: " exn
 
 let suite =
   "suite"

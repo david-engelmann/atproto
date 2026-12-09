@@ -41,6 +41,18 @@ substitute for `git log`.
   `account`, `sync`. `Ozone`'s `` `Reverse_takedown `` now carries
   `reverse_takedown_event` (with `strike_expires_at`), and
   `report_activity` gains `` `Unassignment ``.
+- **Breaking: XRPC errors raise `Error.Xrpc_error`.** The `Client`
+  helpers under every typed wrapper (`Feed`, `Actor`, `Graph`, `Chat`,
+  `Ozone`, `Server`, ...) ignored the HTTP status, so an error body
+  was parsed as an empty result: an expired token gave an empty
+  timeline and a method the host does not serve gave a record of empty
+  strings. HTTP status 400 or above now raises
+  `Error.Xrpc_error (status, { error; message })`, with `error` and
+  `message` from the XRPC error body (or the status name, as in the
+  official client, when the body is not one). `Error.to_json`,
+  `of_response`, and `check_response` are new. `Identity`'s
+  resolve-then-directory fallback and `Session.refresh_session` now
+  see the typed error too.
 - **Breaking: `Jetstream.plan_backfill_url` / `try_plan_backfill`
   removed.** Upstream renamed `planBackfill` to `planSnapshot`; the old
   method has no route. Use `try_plan_snapshot`.
@@ -201,6 +213,25 @@ substitute for `git log`.
 
 ### Fixed
 
+- **MST nodes encode `l` and `t` as explicit nulls**, as the repository
+  spec requires. Omitting them gave every node the library built a
+  different CID from the reference implementation, so firehose commit
+  inversion (`Firehose.verify_commit`) never matched `prevData` on the
+  live network, and locally built trees never matched a PDS. The
+  atproto-interop-tests commit-proof fixtures are now tests.
+- `Did_plc.resolve` fails on a DID the directory does not know (its
+  404 `{"message": ...}` was parsed as an empty document), and
+  `Did_web.resolve` fails on an HTTP error or a document whose `id` is
+  not the DID.
+- `Label.subscribe` / `subscribe_one` / `subscribe_url` default to
+  Bluesky's moderation labeler (`Label.default_labeler_host`,
+  `mod.bsky.app`). The old default, the relay, does not serve
+  `subscribeLabels`.
+- Public live hops (`ATP_PUBLIC=1`) fail on a failed assertion, a
+  response the library cannot decode, or HTTP 400; they skip only when
+  the network or the host is the likely cause. Several hops had been
+  skipping on real failures (the MST encoding, the label host, wrong
+  hosts in the `Temp` and did:web hops).
 - `Jetstream.get_block_url` / `try_get_block` sent `name` / `index`;
   `getBlock` takes `segment` / `blockIndex`, so block downloads were
   rejected. Archive event times keep microseconds and a `Z` offset

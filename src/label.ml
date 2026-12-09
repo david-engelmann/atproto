@@ -440,10 +440,14 @@ module Label = struct
     let bare = String.lowercase_ascii bare in
     bare = "localhost" || bare = "127.0.0.1" || bare = "[::1]" || bare = "::1"
 
+  (** Bluesky's moderation labeler ([did:plc:ar7c4by46qjdydhdevvrndac]).
+      Labels are served by each labeler, not by the relay. *)
+  let default_labeler_host = "mod.bsky.app"
+
   (** WebSocket URL for [com.atproto.label.subscribeLabels]. Default host
-      is [bsky.network]; localhost / 127.0.0.1 use [ws], otherwise [wss].
-      Optional [cursor] is a seq to resume from. *)
-  let subscribe_url ?(host = "bsky.network") ?scheme ?cursor () =
+      is {!default_labeler_host}; localhost / 127.0.0.1 use [ws], otherwise
+      [wss]. Optional [cursor] is a seq to resume from. *)
+  let subscribe_url ?(host = default_labeler_host) ?scheme ?cursor () =
     let scheme =
       match scheme with
       | Some s -> s
@@ -539,7 +543,7 @@ module Label = struct
 
   (** Stream [com.atproto.label.subscribeLabels] frames to [f]. Optional
       [host], [cursor], and [max_messages]. *)
-  let subscribe ?(host = "bsky.network") ?cursor ?max_messages f =
+  let subscribe ?(host = default_labeler_host) ?cursor ?max_messages f =
     let url = subscribe_url ~host ?cursor () in
     Websocket.Websocket.with_connection url (fun ws ->
         let rec loop n =
@@ -558,7 +562,7 @@ module Label = struct
         loop 0)
 
   (** Receive one [com.atproto.label.subscribeLabels] frame (default
-      [bsky.network]). Optional [host] and [cursor]. *)
+      {!default_labeler_host}). Optional [host] and [cursor]. *)
   let subscribe_one ?host ?cursor () : header * message =
     let cell = ref None in
     subscribe ?host ?cursor ~max_messages:1 (fun frame -> cell := Some frame);

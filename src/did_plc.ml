@@ -307,11 +307,24 @@ module Did_plc = struct
       Cohttp_client.create_headers_from_pairs
         [ Cohttp_client.application_json_setting_tuple ]
     in
-    let body =
-      Lwt_main.run (Cohttp_client.get_request_with_headers url headers)
+    let status, body =
+      Lwt_main.run (Cohttp_client.get_with_status url headers)
     in
     match Error.Error.of_body body with
     | Some e -> failwith ("Did_plc.resolve: " ^ Error.Error.to_string e)
+    | None when status >= 400 ->
+        (* The directory answers an unknown DID with 404
+           {"message": "DID not registered: ..."}, which has no [error]. *)
+        let msg =
+          match Yojson.Safe.from_string body with
+          | `Assoc fields -> (
+              match List.assoc_opt "message" fields with
+              | Some (`String m) -> m
+              | _ -> body)
+          | _ -> body
+          | exception Yojson.Json_error _ -> body
+        in
+        failwith (Printf.sprintf "Did_plc.resolve: HTTP %d %s" status msg)
     | None -> Yojson.Safe.from_string body
 
   let resolve_json ?directory (did : string) : Yojson.Safe.t =
