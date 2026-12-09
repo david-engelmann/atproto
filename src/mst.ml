@@ -75,15 +75,23 @@ module Mst = struct
   let encode_entry (e : entry) : Dag_cbor.value =
     let fields =
       [ ("k", Dag_cbor.Bytes e.key_suffix); ("p", Dag_cbor.Int e.prefix_len) ]
-      @ (match e.right with Some c -> [ ("t", Dag_cbor.Cid c) ] | None -> [])
-      @ [ ("v", Dag_cbor.Cid e.value) ]
+      @ [
+          ( "t",
+            match e.right with
+            | Some c -> Dag_cbor.Cid c
+            | None -> Dag_cbor.Null );
+          ("v", Dag_cbor.Cid e.value);
+        ]
     in
     Dag_cbor.Map fields
 
   let encode_node (n : node) : Dag_cbor.value =
     let fields =
-      (match n.left with Some c -> [ ("l", Dag_cbor.Cid c) ] | None -> [])
-      @ [ ("e", Dag_cbor.Array (List.map encode_entry n.entries)) ]
+      [
+        ( "l",
+          match n.left with Some c -> Dag_cbor.Cid c | None -> Dag_cbor.Null );
+        ("e", Dag_cbor.Array (List.map encode_entry n.entries));
+      ]
     in
     Dag_cbor.Map fields
 
