@@ -101,12 +101,18 @@ Also {!Atproto.Draft}, {!Atproto.Ageassurance}, {!Atproto.Site},
 {!Atproto.Germnetwork}, {!Atproto.App}, {!Atproto.Client},
 {!Atproto.Request}, and {!Atproto.Response}.
 
-Experimental proposal
-{{:https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md}0016}
-([At_uri.Space] plus the modules below). Not a spaces
-product API. No space host in this package.
+Spaces ({e experimental}): permissioned data as merged in
+{{:https://github.com/bluesky-social/atproto/pull/6031}atproto#6031}
+(proposal
+{{:https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md}0016}).
+Start with {!Atproto.Space_xrpc} ([open_client] for a signed-in user,
+[open_reader] otherwise). Space refs are in [At_uri.Space]; [space:]
+OAuth scopes are in [Oauth_scope.Space]. A client: no space host in
+this package. [examples/spaces_client.ml] wires one up offline;
+[test/test_space_live.ml] runs it against the official PDS as space
+host ([scripts/local-spaces.sh]).
 
-{!modules: Atproto.Lt_hash Atproto.Space_commit Atproto.Space_credential Atproto.Space_xrpc Atproto.Space_sync}
+{!modules: Atproto.Space_xrpc Atproto.Space_credential Atproto.Space_mac Atproto.Space_sync Atproto.Space_commit Atproto.Lt_hash Atproto.Star Atproto.Structured_field}
 
 {1 Notes}
 
@@ -120,5 +126,5 @@ Official lexicons are pinned at
 [include:chat.bsky.authFullChatClient], or a privileged app-password).
 {!Atproto.Jetstream} archive HTTP needs an operator
 [JETSTREAM_API_KEY]; live [subscribe] stays unauthenticated. Space
-helpers skip unless [ATP_SPACE=1] and [ATP_SPACE_HOST] names a real
-host.
+unit tests are offline; the interop tests skip unless
+[ATP_SPACE_LOCAL=1].

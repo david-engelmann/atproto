@@ -91,7 +91,8 @@ Pushes to `main` deploy odoc with GitHub Actions Pages. Pull requests also uploa
 | Other clients | `Admin`, `Temp`, `Moderation`, `Draft`, `Ageassurance` | Admin, temp, user reports, drafts, age assurance |
 | Records (other) | `Site`, `Germnetwork` | `site.standard.*` and `com.germnetwork.declaration` builders |
 | HTTP | `Client`, `Http_client`, `App` | Shared XRPC GET/POST; HTTP/2 TLS for public HTTPS |
-| Experimental | `Lt_hash`, `At_uri.Space`, `Space_commit`, `Space_credential`, `Space_xrpc`, `Space_sync` | Proposal [0016](https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md) only. **Not** a spaces product API |
+| Spaces (experimental) | `Space_xrpc`, `Space_credential`, `Space_mac`, `Space_sync`, `Space_commit`, `Lt_hash`, `At_uri.Space`, `Oauth_scope.Space` | Permissioned data as merged in [atproto#6031](https://github.com/bluesky-social/atproto/pull/6031): spaces XRPC, space credentials, MAC-verified reads, STAR sync, `space:` scopes |
+| Encodings | `Star`, `Structured_field` | DASL STAR archives; RFC 9651 structured fields |
 
 Functions are in [odoc](https://david-engelmann.github.io/atproto/atproto/). What shipped when is in the [CHANGELOG](CHANGELOG.md).
 
@@ -110,19 +111,19 @@ Optional hosts (all without a scheme): `ATP_APPVIEW_HOST` (default `public.api.b
 
 Session creation, repo writes, graph mutes, bookmarks, chat, ozone, and most feed helpers need `ATP_AUTH`. Chat calls need a DM-capable session: OAuth `transition:chat.bsky` or `include:chat.bsky.authFullChatClient`, or a privileged app-password. `ATP_CHAT=1` is a live-test opt-in (also implied when the session JWT already has a chat grant). Public identity (`ATP_HOST` / `bsky.social`), DID PLC, firehose subscribe, AppView reads (`public.api.bsky.app`), and most `com.atproto.sync.*` reads do **not** need auth. Those live tests skip unless `ATP_PUBLIC` is set.
 
-Other live flags (unset in CI): `ATP_PUBLIC`, `ATP_CHAT`, `ATP_PHONE` / `ATP_PHONE_NUMBER`, `ATP_PUSH` / `ATP_PUSH_DID` / `ATP_PUSH_TOKEN` / `ATP_PUSH_APP_ID` / `ATP_PUSH_PLATFORM`, `ATP_SPACE` / `ATP_SPACE_HOST` (no default space host), `JETSTREAM_API_KEY` (alias `JETSTREAM_ARCHIVE_TOKEN`). Local TestNetwork: `ATP_LOCAL_PDS=1` or `ATP_HOST` on localhost selects those tests; `ATP_REQUIRE_LOCAL_PDS=1` makes a down stack fail instead of skip.
+Other live flags (unset in CI): `ATP_PUBLIC`, `ATP_CHAT`, `ATP_PHONE` / `ATP_PHONE_NUMBER`, `ATP_PUSH` / `ATP_PUSH_DID` / `ATP_PUSH_TOKEN` / `ATP_PUSH_APP_ID` / `ATP_PUSH_PLATFORM`, `JETSTREAM_API_KEY` (alias `JETSTREAM_ARCHIVE_TOKEN`). Local TestNetwork: `ATP_LOCAL_PDS=1` or `ATP_HOST` on localhost selects those tests; `ATP_REQUIRE_LOCAL_PDS=1` makes a down stack fail instead of skip. Spaces interop: `ATP_SPACE_LOCAL=1` (from `scripts/local-spaces.sh env`); `ATP_REQUIRE_SPACE_LOCAL=1` likewise.
 
 ## Client only
 
 Clients for Bluesky-hosted chat, video, contacts, push, and Jetstream. This repo does not run those services. Browse the modules on [odoc](https://david-engelmann.github.io/atproto/atproto/). Offline examples are under `examples/`.
 
 - **OAuth.** You host `client-metadata.json` and the redirect. The library builds the document and drives authorize → code → token. Authed AppView / Ozone / chat use `Oauth.get_service_auth`, not the DPoP access token. **DPoP cannot be proxied.** See `examples/oauth_https_metadata.ml`.
-- **Chat.** `Oauth.default_scope` is not enough. Use `Oauth.default_chat_scope` (`transition:chat.bsky`) or `Oauth_scope.full_chat_client_scope`. Privileged app-passwords carry a chat grant; regular ones do not. Password path goes through the PDS with `atproto-proxy`; OAuth path calls `api.bsky.chat` with service-auth. `@atproto/dev-env` 0.6.4 does not start a chat service. See `examples/chat_production.ml`.
+- **Chat.** `Oauth.default_scope` is not enough. Use `Oauth.default_chat_scope` (`transition:chat.bsky`) or `Oauth_scope.full_chat_client_scope`. Privileged app-passwords carry a chat grant; regular ones do not. Password path goes through the PDS with `atproto-proxy`; OAuth path calls `api.bsky.chat` with service-auth. `@atproto/dev-env` does not start a chat service. See `examples/chat_production.ml`.
 - **Video.** Service-auth audience is `did:web:<pds-host>` (`Video.pds_audience`), not `did:web:video.bsky.app`. Embed the job **blob ref**, not the HLS playlist. No local transcoder. See `examples/video_production.ml`.
 - **Indexer.** `Repo_sync` backfills and applies the firehose. It is not a Tap host. See `examples/repo_sync_indexer.ml`.
 - **Jetstream.** Live `subscribe` is unauthenticated. Archive HTTP needs an operator `JETSTREAM_API_KEY` from [bsky.network/account](https://bsky.network/account). `require_archive_token` raises if the key is missing, before any HTTP. See `examples/jetstream_archive.ml`.
 - **SMS / push.** Hosted Bluesky SMS (`ATP_PHONE=1` and an E.164 number you own). `Notification.register_push` takes a caller gateway. Official Bluesky push is closed to the official app. See `examples/contacts_production.ml`.
-- **Spaces.** `Lt_hash`, `At_uri.Space`, `Space_commit`, `Space_credential`, `Space_xrpc`, and `Space_sync` implement draft proposal [0016](https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md). They are **experimental**, not a product API. Those tests skip unless `ATP_SPACE=1` and `ATP_SPACE_HOST` names a real host. This repo does not fake a space host.
+- **Spaces.** `Space_xrpc` is a client for permissioned data as merged in [atproto#6031](https://github.com/bluesky-social/atproto/pull/6031) (proposal [0016](https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md)). Space management, writes, and your own repo go through your PDS session (`open_client`). Other members' repos and the writer set go through a space credential from the space host (`authorizeSpaceSync`): each request is signed, and records, commits, and repo snapshots are checked against the author's MAC (`listRecords` carries no MAC upstream). Spaces support is **experimental** and follows upstream changes. This repo does not run a space host. Unit tests are offline (upstream vectors plus an in-process fake host). `make test-spaces` and the CI `local-spaces` job also run the client against the official TypeScript PDS as space host (two PDSes and PLC from `@atproto/dev-env`): cross-PDS credentials, MAC-verified reads, incremental sync, writer sets, blobs, and access control. See `examples/spaces_client.ml`.
 
 Official lexicons are pinned at [`f0d4877a`](https://github.com/bluesky-social/atproto/commit/f0d4877a03dc8ede0d3e9a36d5b72ada63b5d2e0). CI `@lexicon-coverage` fails if that pin grows and a public client NSID lacks a helper (or an explicit skip). That gate is not `dune runtest` / opam `with-test`. Hosted-only *servers* are not skip reasons.
 
@@ -151,3 +152,4 @@ Examples under `examples/`. `dune build` typechecks them. None of them start a h
 | [`examples/repo_sync_indexer.ml`](examples/repo_sync_indexer.ml) | Indexer / backfill via `Repo_sync` (not a Tap host) |
 | [`examples/jetstream_archive.ml`](examples/jetstream_archive.ml) | Jetstream archive HTTP with an operator-supplied key |
 | [`examples/contacts_production.ml`](examples/contacts_production.ml) | Hosted phone / contacts / push clients (no SMS or APNs/FCM) |
+| [`examples/spaces_client.ml`](examples/spaces_client.ml) | Spaces client wiring: `space:` scope, session PDS, `open_client` (no space host) |
