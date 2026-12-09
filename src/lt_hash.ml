@@ -5,9 +5,9 @@
     {{:https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md}0016
     § Commit digest}. The proposal is not final; this module may change
     and is {e not} a stable spaces API. Space URI parse/serialize lives
-    in {!At_uri.module-Space}; signed commits live in {!Space_commit}.
+    in {!At_uri.module-Space}; commits live in {!Space_commit}.
     Credentials and XRPC live in {!Space_credential} / {!Space_xrpc};
-    local oplog / two-root CAR apply lives in {!Space_sync}.
+    STAR snapshots and incremental op apply live in {!Space_sync}.
 
     State is a 2048-byte buffer of 1024 little-endian [uint16] lanes.
     Each record element is the UTF-8 bytes of

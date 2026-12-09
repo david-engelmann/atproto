@@ -101,6 +101,334 @@ module Oauth_scope = struct
 
   let is_wildcard = function "*" -> true | _ -> false
 
+  type scope = t
+
+  (** [space:] permissions ({e experimental}), as merged with permissioned
+      data in
+      {{:https://github.com/bluesky-social/atproto/pull/6031}bluesky-social/atproto#6031}
+      ([@atproto/oauth-scopes] [SpacePermission]).
+
+      {v
+      space:<spaceType|*>?authority=<did|self|*>&skey=<rkey|*>
+        &collection=<nsid|*>...&action=<read_self|read|create|update|delete>...
+        &manage=<create|update|delete>...
+      v}
+
+      Defaults: [authority=self], [skey=*], no [collection] (no write
+      targets), [action=read,create,update,delete], no [manage]. [read]
+      implies [read_self]; reads ignore [collection]. A [self] authority
+      is resolved to the user's DID when the token is issued
+      ({!Space.resolve_authority}); unresolved, it matches nothing.
+
+      These tokens still parse with the generic {!parse} (resource
+      [Other "space"]); this module gives them a typed form, canonical
+      serialization, and the upstream matching rules. *)
+  module Space = struct
+    let actions = [ "read_self"; "read"; "create"; "update"; "delete" ]
+
+    (** [read_self] is omitted because [read] implies it. *)
+    let default_actions = [ "read"; "create"; "update"; "delete" ]
+
+    let manage_ops = [ "create"; "update"; "delete" ]
+
+    type t = {
+      space_type : string;  (** NSID or [*]. *)
+      authority : string;  (** DID, [self], or [*]. *)
+      skey : string;  (** Record key or [*]. *)
+      collection : string list option;
+          (** [None]: no write targets. [Some ["*"]]: every collection. *)
+      action : string list;  (** Non-empty, canonical order. *)
+      manage : string list option;  (** Canonical order. *)
+    }
+
+    type target = {
+      target_type : string;
+      target_authority : string;
+      target_skey : string;
+    }
+    (** The space a check is about. Fields may be [*] for checks that
+        span spaces (e.g. listing them); a wildcard target is matched
+        only by a wildcard grant. *)
+
+    type operation =
+      | Read
+      | Read_self
+      | Write of string * string
+          (** [(create|update|delete, collection)]. A collection of [*]
+              is matched only by a grant for every collection. *)
+      | Manage of string  (** [create|update|delete] the space itself. *)
+
+    let is_space_type v = v = "*" || Syntax.Syntax.is_valid_nsid v
+    let is_authority v = v = "*" || v = "self" || Syntax.Syntax.is_valid_did v
+    let is_skey v = v = "*" || Syntax.Syntax.is_valid_record_key v
+    let is_collection v = v = "*" || Syntax.Syntax.is_valid_nsid v
+    let canonical known values = List.filter (fun k -> List.mem k values) known
+
+    let normalize_collections = function
+      | ([] | [ _ ]) as cs -> cs
+      | cs when List.mem "*" cs -> [ "*" ]
+      | cs -> List.sort_uniq String.compare cs
+
+    let same_set a b =
+      List.for_all (fun x -> List.mem x b) a
+      && List.for_all (fun x -> List.mem x a) b
+
+    let names =
+      [ "spaceType"; "authority"; "skey"; "collection"; "action"; "manage" ]
+
+    (** Typed form of a parsed generic token. Raises [Invalid] unless it
+        is a well-formed [space:] permission. *)
+    let of_scope (s : scope) : t =
+      if s.resource <> Other "space" then fail "not a space scope";
+      List.iter
+        (fun (k, _) ->
+          if not (List.mem k names) then
+            fail ("unknown space scope parameter " ^ k))
+        s.params;
+      let single key ~validate ~default =
+        match params_get key s.params with
+        | [] -> default
+        | [ v ] ->
+            if validate v then v
+            else fail (Printf.sprintf "invalid space scope %s: %s" key v)
+        | _ -> fail ("space scope " ^ key ^ " must appear once")
+      in
+      let multi key ~validate =
+        match params_get key s.params with
+        | [] -> None
+        | vs ->
+            List.iter
+              (fun v ->
+                if not (validate v) then
+                  fail (Printf.sprintf "invalid space scope %s: %s" key v))
+              vs;
+            Some vs
+      in
+      let space_type =
+        match (s.positional, params_get "spaceType" s.params) with
+        | Some _, _ :: _ -> fail "space scope type given twice"
+        | Some p, [] ->
+            if is_space_type p then p else fail ("invalid space type: " ^ p)
+        | None, [ v ] ->
+            if is_space_type v then v else fail ("invalid space type: " ^ v)
+        | None, [] -> fail "space scope requires a space type"
+        | None, _ -> fail "space scope spaceType must appear once"
+      in
+      {
+        space_type;
+        authority = single "authority" ~validate:is_authority ~default:"self";
+        skey = single "skey" ~validate:is_skey ~default:"*";
+        collection =
+          Option.map normalize_collections
+            (multi "collection" ~validate:is_collection);
+        action =
+          (match multi "action" ~validate:(fun a -> List.mem a actions) with
+          | Some acts -> canonical actions acts
+          | None -> default_actions);
+        manage =
+          Option.map (canonical manage_ops)
+            (multi "manage" ~validate:(fun m -> List.mem m manage_ops));
+      }
+
+    (** Canonical token, as upstream formats it: defaults omitted,
+        [action] / [manage] in canonical order, collections sorted. *)
+    let to_scope (p : t) : scope =
+      let opt key v default = if v = default then [] else [ (key, v) ] in
+      let params =
+        opt "authority" p.authority "self"
+        @ opt "skey" p.skey "*"
+        @ (match p.collection with
+          | Some cs ->
+              List.map (fun c -> ("collection", c)) (normalize_collections cs)
+          | None -> [])
+        @ (let acts = canonical actions p.action in
+           if same_set acts default_actions then []
+           else List.map (fun a -> ("action", a)) acts)
+        @
+        match p.manage with
+        | Some ms -> List.map (fun m -> ("manage", m)) (canonical manage_ops ms)
+        | None -> []
+      in
+      { resource = Other "space"; positional = Some p.space_type; params }
+
+    (* Upstream leaves [: / + , @ %] unescaped in scope strings. *)
+    let encode s =
+      let b = Buffer.create (String.length s) in
+      String.iter
+        (fun c ->
+          match c with
+          | 'A' .. 'Z'
+          | 'a' .. 'z'
+          | '0' .. '9'
+          | '-' | '.' | '_' | '*' | ':' | '/' | '+' | ',' | '@' | '%' ->
+              Buffer.add_char b c
+          | c -> Buffer.add_string b (Printf.sprintf "%%%02X" (Char.code c)))
+        s;
+      Buffer.contents b
+
+    let to_string (p : t) : string =
+      let s = to_scope p in
+      let head = "space:" ^ encode p.space_type in
+      match s.params with
+      | [] -> head
+      | ps ->
+          head ^ "?"
+          ^ String.concat "&" (List.map (fun (k, v) -> k ^ "=" ^ encode v) ps)
+
+    (** Raises [Invalid] unless [raw] is a well-formed [space:] token. *)
+    let of_string (raw : string) : t =
+      let token = String.trim raw in
+      let head, query = split_once token '?' in
+      let resource, positional = split_once head ':' in
+      if resource <> "space" then fail ("not a space scope: " ^ raw);
+      of_scope
+        {
+          resource = Other "space";
+          positional = Option.map pct_decode positional;
+          params = (match query with Some q -> parse_params q | None -> []);
+        }
+
+    let of_string_opt raw = try Some (of_string raw) with Invalid _ -> None
+
+    (** Whether [nsid] is under the authority of the permission set
+        [include_nsid] (its group, up to the last dot), as upstream
+        [IncludeScope.isParentAuthorityOf]; [*] never is. *)
+    let is_parent_authority ~include_nsid nsid =
+      nsid <> "*"
+      &&
+      match String.rindex_opt include_nsid '.' with
+      | None -> false
+      | Some dot ->
+          String.length nsid > dot + 1
+          && String.sub nsid 0 (dot + 1) = String.sub include_nsid 0 (dot + 1)
+
+    (** A [space] permission of the permission set [include_nsid], or
+        [None] if it is malformed or its space type is outside the set's
+        authority (collections may be under any authority). Fields keep
+        their lexicon shape: [spaceType], [authority], and [skey] are
+        strings; [collection], [action], and [manage] are arrays. *)
+    let of_permission ~include_nsid (p : Lexicon.Lexicon.permission) : t option
+        =
+      if p.resource <> "space" then None
+      else
+        let param (k, v) =
+          match (k, v) with
+          | ("type" | "resource"), _ -> []
+          | ("spaceType" | "authority" | "skey"), `String s -> [ (k, s) ]
+          | ("collection" | "action" | "manage"), `List xs ->
+              List.map
+                (function
+                  | `String s -> (k, s)
+                  | _ -> fail ("space permission " ^ k ^ " must be strings"))
+                xs
+          | _ -> fail ("invalid space permission field " ^ k)
+        in
+        match
+          of_scope
+            {
+              resource = Other "space";
+              positional = None;
+              params = List.concat_map param p.fields;
+            }
+        with
+        | t when is_parent_authority ~include_nsid t.space_type -> Some t
+        | _ -> None
+        | exception Invalid _ -> None
+
+    (** The [space] permissions of a permission set ([set.id] is the
+        [include:] NSID; none without it). *)
+    let of_permission_set (set : Lexicon.Lexicon.permission_set) : t list =
+      match set.id with
+      | None -> []
+      | Some include_nsid ->
+          List.filter_map (of_permission ~include_nsid) set.permissions
+
+    (** The [space:] permissions in a space-separated scope string,
+        including those an [include:] token carries when
+        [get_permission_set] provides its set (as upstream
+        [listSpacePermissions]); other tokens are skipped. *)
+    let of_scopes ?(get_permission_set = fun _ -> None) (scope : string) :
+        t list =
+      String.split_on_char ' ' scope
+      |> List.concat_map (fun token ->
+             let head, _ = split_once (String.trim token) '?' in
+             match split_once head ':' with
+             | "include", Some nsid -> (
+                 match get_permission_set (pct_decode nsid) with
+                 | Some (set : Lexicon.Lexicon.permission_set) ->
+                     of_permission_set { set with id = Some (pct_decode nsid) }
+                 | None -> [])
+             | _ -> Option.to_list (of_string_opt token))
+
+    let target ~space_type ~authority ~skey =
+      {
+        target_type = space_type;
+        target_authority = authority;
+        target_skey = skey;
+      }
+
+    (** Target for a space ref ([at:space/{did}/{type}/{skey}]); the
+        space DID is the authority. *)
+    let target_of_ref (space_ref : string) : target =
+      match At_uri.Space.ref_of_string space_ref with
+      | r -> target ~space_type:r.space_type ~authority:r.space_did ~skey:r.skey
+      | exception At_uri.Space.Invalid m -> fail m
+
+    let matches (p : t) (tg : target) (op : operation) : bool =
+      (p.space_type = "*" || p.space_type = tg.target_type)
+      && (p.authority = "*" || p.authority = tg.target_authority)
+      && (p.skey = "*" || p.skey = tg.target_skey)
+      &&
+      match op with
+      | Manage m -> (
+          match p.manage with Some ms -> List.mem m ms | None -> false)
+      | Read -> List.mem "read" p.action
+      | Read_self -> List.mem "read" p.action || List.mem "read_self" p.action
+      | Write (a, collection) -> (
+          List.mem a p.action
+          &&
+          match p.collection with
+          | Some cs -> List.mem "*" cs || List.mem collection cs
+          | None -> false)
+
+    (** True when any [space:] token in [scope] allows [op] on [tg]. *)
+    let allows (scope : string) (tg : target) (op : operation) : bool =
+      List.exists (fun p -> matches p tg op) (of_scopes scope)
+
+    (** The narrowest token that allows [op] on [tg] (upstream
+        [scopeNeededFor]); for a missing-scope error or an
+        authorization request. *)
+    let scope_needed_for (tg : target) (op : operation) : string =
+      let action, collection, manage =
+        match op with
+        | Read -> ([ "read" ], None, None)
+        | Read_self -> ([ "read_self" ], None, None)
+        | Write (a, c) -> ([ a ], Some [ c ], None)
+        | Manage m -> ([ "read_self" ], None, Some [ m ])
+      in
+      to_string
+        {
+          space_type = tg.target_type;
+          authority = tg.target_authority;
+          skey = tg.target_skey;
+          collection;
+          action;
+          manage;
+        }
+
+    (** Replace a [self] authority with the granting user's DID (at
+        token issuance). *)
+    let resolve_authority (p : t) ~(did : string) : t =
+      if p.authority = "self" then { p with authority = did } else p
+
+    (** Give a grant that names no collections the space type's declared
+        ones (at token issuance). *)
+    let with_default_collections (p : t) (collections : string list) : t =
+      match (p.collection, collections) with
+      | Some _, _ | None, [] -> p
+      | None, cs -> { p with collection = Some cs }
+  end
+
   (** Check [s] against the granular-scope grammar. Raises [Invalid]. *)
   let validate (s : t) : unit =
     match s.resource with
@@ -159,6 +487,7 @@ module Oauth_scope = struct
             if not (Syntax.Syntax.is_valid_nsid nsid) then
               fail ("include positional must be an NSID: " ^ nsid)
         | None -> fail "include scope requires a permission-set NSID")
+    | Other "space" -> ignore (Space.of_scope s)
     | Blob | Other _ -> ()
 
   (** Official [app.bsky.auth*] / [chat.bsky.authFullChatClient]
@@ -222,8 +551,11 @@ module Oauth_scope = struct
   let is_official_include (nsid : string) : bool =
     List.mem nsid official_include_nsids
 
-  (** Expand one lexicon [permission] into granular scope tokens. *)
-  let scopes_of_permission (p : Lexicon.Lexicon.permission) : t list =
+  (** Expand one lexicon [permission] into granular scope tokens. A
+      [space] permission needs [include_nsid] (the set's NSID) for its
+      authority check, and is dropped without it. *)
+  let scopes_of_permission ?include_nsid (p : Lexicon.Lexicon.permission) :
+      t list =
     match p.resource with
     | "repo" ->
         let collections = if p.collection = [] then [ "*" ] else p.collection in
@@ -244,11 +576,18 @@ module Oauth_scope = struct
         List.map
           (fun lxm -> { resource = Rpc; positional = Some lxm; params = aud })
           lxms
+    | "space" -> (
+        match include_nsid with
+        | Some include_nsid ->
+            Option.to_list
+              (Option.map Space.to_scope (Space.of_permission ~include_nsid p))
+        | None -> [])
     | _ -> []
 
   (** Expand a parsed permission-set into granular scope tokens. *)
   let expand_include (set : Lexicon.Lexicon.permission_set) : t list =
-    List.concat (List.map scopes_of_permission set.permissions)
+    List.concat
+      (List.map (scopes_of_permission ?include_nsid:set.id) set.permissions)
 
   (** Expand a bundled official permission-set NSID, or [None] if unknown. *)
   let expand_include_nsid (nsid : string) : t list option =
@@ -272,7 +611,9 @@ module Oauth_scope = struct
         resource = resource_of_string resource_s;
         positional =
           (match positional with
-          | Some p when p <> "" -> Some (pct_decode p)
+          (* An empty positional still counts for [space:] (upstream
+             rejects [space:?spaceType=...]). *)
+          | Some p when p <> "" || resource_s = "space" -> Some (pct_decode p)
           | _ -> None);
         params = (match query with Some q -> parse_params q | None -> []);
       }

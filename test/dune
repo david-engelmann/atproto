@@ -71,9 +71,12 @@
   test_session
   test_site
   test_space_commit
+  test_space_mac
   test_space_sync
   test_space_xrpc
   test_space_credential
+  test_star
+  test_structured_field
   test_sync
   test_syntax
   test_temp
@@ -86,6 +89,9 @@
   test_download_image
   test_video
   test_xrpc)
+ (deps
+  (glob_files fixtures/star/*.json)
+  %{project_root}/lexicons/space-nsids.json)
  (libraries
   async
   core
@@ -166,9 +172,12 @@
   test_session
   test_site
   test_space_commit
+  test_space_mac
   test_space_sync
   test_space_xrpc
   test_space_credential
+  test_star
+  test_structured_field
   test_sync
   test_syntax
   test_temp

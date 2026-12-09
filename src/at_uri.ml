@@ -1,12 +1,11 @@
-(** AT URI scheme ([at://]) — public records
-    ({{:https://atproto.com/specs/at-uri-scheme}AT URI spec}) and
-    {e experimental} permissioned space URIs from proposal
-    {{:https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md}0016}.
+(** AT URI scheme — public records ([at://],
+    {{:https://atproto.com/specs/at-uri-scheme}AT URI spec}) and
+    {e experimental} space URIs ([at:space/], permissioned data as
+    merged in bluesky-social/atproto#6031).
 
     Public URIs stay in {!Uri} (at most two path segments). Space URIs
-    are in {!module-Space}: the first path segment is the literal [space]
-    marker, not an NSID. The proposal is not final; {!module-Space} is not
-    a stable spaces product API. *)
+    are in {!module-Space}. {!classify} routes on the [at:space/]
+    prefix. *)
 
 module Uri = struct
   type t = {
@@ -157,24 +156,28 @@ module Uri = struct
     }
 end
 
-(** Experimental space URI from AT Protocol proposal 0016
-    (permissioned data / spaces).
+(** Space URIs ({e experimental}): AT Protocol permissioned data /
+    spaces, as merged into the reference PDS in
+    {{:https://github.com/bluesky-social/atproto/pull/6031}bluesky-social/atproto#6031}
+    (proposal
+    {{:https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data}0016}).
 
-    Tracks
-    {{:https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md}0016
-    § Addressing}. Distinguished from a public AT URI by the literal
-    first path segment [space] (an NSID always contains at least two
-    [.]; [space] contains none).
+    A space URI reuses the [at] scheme with a [space/] prefix in place
+    of the [//] authority. Both the space authority and the author are
+    DIDs (never handles):
 
     {[
-      Space:  at://{spaceDid}/space/{spaceType}/{skey}
-      Record: at://{spaceDid}/space/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}
+      Space:  at:space/{spaceDid}/{spaceType}/{skey}
+      Record: at:space/{spaceDid}/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}
     ]}
 
-    The proposal is not final; this module may change and is {e not} a
-    stable spaces product API. XRPC wrappers live in [Space_xrpc];
-    local oplog / two-root CAR apply lives in [Space_sync]. This repo
-    does not start or stub a space host. *)
+    The three-part form is the lexicon [space-ref] string format.
+    [{skey}] and [{rkey}] follow record-key syntax; [{spaceType}] and
+    [{collection}] are NSIDs.
+
+    The draft form [at://{spaceDid}/space/{spaceType}/{skey}] used before
+    #6031 is {b not} a space URI, and is rejected as a public AT URI too
+    (too many path segments), as by upstream strict validation. *)
 module Space : sig
   type space = { space_did : string; space_type : string; skey : string }
 
@@ -191,22 +194,28 @@ module Space : sig
 
   exception Invalid of string
 
+  val prefix : string
+  (** ["at:space/"]. *)
+
   val is_space_uri : string -> bool
-  (** True when the first path segment after the authority is the
-      literal [space] marker. Does not fully validate. *)
+  (** True when [s] starts with [at:space/]. Does not fully validate. *)
 
   val of_string : string -> t
-  (** Parse a space or permissioned-record URI. Raises [Invalid] on a
-      missing [at://] prefix, a first path segment other than [space],
-      a segment count other than 3 or 6, a query or fragment, a
-      trailing slash, or a component that fails DID / NSID / record-key
-      syntax. *)
+  (** Parse a space ref or a space record URI. Raises [Invalid] on a
+      missing [at:space/] prefix, a segment count other than 3 or 6, a
+      query, fragment, or trailing slash, or a component that fails DID
+      / NSID / record-key syntax. *)
+
+  val of_string_with_fragment : string -> t * string option
+  (** Like {!of_string}, also accepting a [#/...] fragment: an RFC 6901
+      JSON pointer, returned percent-decoded (as upstream
+      [parseAtUriString]). Raises [Invalid] on a malformed fragment or a
+      URI over 8192 characters. *)
 
   val to_string : t -> string
-  (** Serialize [t] without query or fragment. *)
 
   val space : space_did:string -> space_type:string -> skey:string -> t
-  (** Build [at://{spaceDid}/space/{spaceType}/{skey}]. Validates
+  (** Build [at:space/{spaceDid}/{spaceType}/{skey}]. Validates
       components. *)
 
   val record :
@@ -217,12 +226,27 @@ module Space : sig
     collection:string ->
     rkey:string ->
     t
-  (** Build a permissioned-record URI. Validates components. *)
+  (** Build a space record URI. Validates components. *)
 
   val space_of : t -> space
-  (** Space triple from either a space or a record URI. *)
+  (** Space triple from either a space ref or a record URI. *)
 
   val is_record : t -> bool
+
+  val is_space_ref : string -> bool
+  (** True when [s] is a valid three-part space ref (the [space-ref]
+      lexicon string format). A record URI is not a space ref. *)
+
+  val ref_of_string : string -> space
+  (** Parse a space ref (three-part form only). Raises [Invalid]. *)
+
+  val ref_to_string : space -> string
+  (** Serialize a space triple as a space ref. *)
+
+  val record_uri :
+    space -> author_did:string -> collection:string -> rkey:string -> string
+  (** [at:space/.../{authorDid}/{collection}/{rkey}] for a record in
+      [space]. Validates components. *)
 end = struct
   type space = { space_did : string; space_type : string; skey : string }
 
@@ -239,6 +263,7 @@ end = struct
 
   exception Invalid of string
 
+  let prefix = "at:space/"
   let fail msg = raise (Invalid msg)
 
   let ensure_did what s =
@@ -253,85 +278,106 @@ end = struct
     if not (Syntax.Syntax.is_valid_record_key s) then
       fail ("invalid " ^ what ^ " " ^ s)
 
-  let strip_at s =
-    if String.length s >= 5 && String.sub s 0 5 = "at://" then
-      String.sub s 5 (String.length s - 5)
-    else fail "AT URIs must start with at://"
-
-  let path_after_scheme rest =
-    let rest =
-      match String.index_opt rest '#' with
-      | None -> rest
-      | Some i -> String.sub rest 0 i
-    in
-    match String.index_opt rest '?' with
-    | None -> rest
-    | Some i -> String.sub rest 0 i
-
-  let first_path_segment rest =
-    match String.index_opt rest '/' with
-    | None -> None
-    | Some i -> (
-        let path = String.sub rest (i + 1) (String.length rest - i - 1) in
-        if path = "" then Some ""
-        else
-          match String.index_opt path '/' with
-          | None -> Some path
-          | Some j -> Some (String.sub path 0 j))
-
-  (** True when the first path segment is the literal [space] marker. *)
   let is_space_uri (raw : string) : bool =
-    try
-      let rest = path_after_scheme (strip_at raw) in
-      match first_path_segment rest with Some "space" -> true | _ -> false
-    with Invalid _ -> false
-
-  let check_space_did space_did = ensure_did "space authority" space_did
-  let check_space_type space_type = ensure_nsid "space type" space_type
-  let check_skey skey = ensure_key "skey" skey
-  let check_author author_did = ensure_did "author" author_did
-  let check_collection collection = ensure_nsid "collection" collection
-  let check_rkey rkey = ensure_key "rkey" rkey
+    let n = String.length prefix in
+    String.length raw >= n && String.sub raw 0 n = prefix
 
   let space ~space_did ~space_type ~skey : t =
-    check_space_did space_did;
-    check_space_type space_type;
-    check_skey skey;
+    ensure_did "space authority" space_did;
+    ensure_nsid "space type" space_type;
+    ensure_key "skey" skey;
     Space { space_did; space_type; skey }
 
   let record ~space_did ~space_type ~skey ~author_did ~collection ~rkey : t =
-    check_space_did space_did;
-    check_space_type space_type;
-    check_skey skey;
-    check_author author_did;
-    check_collection collection;
-    check_rkey rkey;
+    ensure_did "space authority" space_did;
+    ensure_nsid "space type" space_type;
+    ensure_key "skey" skey;
+    ensure_did "author" author_did;
+    ensure_nsid "collection" collection;
+    ensure_key "rkey" rkey;
     Record { space_did; space_type; skey; author_did; collection; rkey }
 
   let of_string (raw : string) : t =
-    let rest = strip_at raw in
+    if not (is_space_uri raw) then fail "space URIs must start with at:space/";
     if String.contains raw '?' then fail "query is not allowed on space URIs";
     if String.contains raw '#' then fail "fragment is not allowed on space URIs";
-    if rest = "" then fail "empty authority";
-    if rest.[String.length rest - 1] = '/' then
+    if String.exists (fun c -> c = ' ' || c = '\t' || c = '\n' || c = '\r') raw
+    then fail "space URIs can not contain whitespace";
+    let n = String.length prefix in
+    let rest = String.sub raw n (String.length raw - n) in
+    if rest <> "" && rest.[String.length rest - 1] = '/' then
       fail "trailing slash is not allowed";
     let parts = String.split_on_char '/' rest in
     if List.exists (fun p -> p = "") parts then fail "empty path segment";
     match parts with
-    | [ space_did; "space"; space_type; skey ] ->
-        space ~space_did ~space_type ~skey
-    | [ space_did; "space"; space_type; skey; author_did; collection; rkey ] ->
+    | [ space_did; space_type; skey ] -> space ~space_did ~space_type ~skey
+    | [ space_did; space_type; skey; author_did; collection; rkey ] ->
         record ~space_did ~space_type ~skey ~author_did ~collection ~rkey
-    | _ :: "space" :: _ ->
+    | _ ->
         fail
-          "space URI must be at://{did}/space/{type}/{skey} or \
-           at://{did}/space/{type}/{skey}/{author}/{collection}/{rkey}"
-    | _ -> fail "not a space URI (first path segment must be literal space)"
+          "space URI must be at:space/{did}/{type}/{skey} or \
+           at:space/{did}/{type}/{skey}/{author}/{collection}/{rkey}"
+
+  let max_length = 8192
+
+  let is_pointer_char c =
+    (c >= 'a' && c <= 'z')
+    || (c >= 'A' && c <= 'Z')
+    || (c >= '0' && c <= '9')
+    || String.contains "._~:@!$&')(*+,;=%[]/-" c
+
+  let of_string_with_fragment (raw : string) =
+    if String.length raw > max_length then fail "space URI is too long";
+    match String.index_opt raw '#' with
+    | None -> (of_string raw, None)
+    | Some i ->
+        let frag = String.sub raw (i + 1) (String.length raw - i - 1) in
+        if
+          frag = ""
+          || frag.[0] <> '/'
+          || not (String.for_all is_pointer_char frag)
+        then fail "invalid fragment: expected a JSON pointer";
+        (* As [decodeURIComponent]: every [%] starts two hex digits, and
+           the result is UTF-8. *)
+        let is_hex c =
+          (c >= '0' && c <= '9')
+          || (c >= 'a' && c <= 'f')
+          || (c >= 'A' && c <= 'F')
+        in
+        let rec escapes_ok j =
+          match String.index_from_opt frag j '%' with
+          | None -> true
+          | Some k ->
+              k + 2 < String.length frag
+              && is_hex frag.[k + 1]
+              && is_hex frag.[k + 2]
+              && escapes_ok (k + 3)
+        in
+        if not (escapes_ok 0) then fail "invalid fragment: bad percent-encoding";
+        let b = Buffer.create (String.length frag) in
+        let rec decode j =
+          if j < String.length frag then
+            if frag.[j] = '%' then (
+              Buffer.add_char b
+                (Char.chr (int_of_string ("0x" ^ String.sub frag (j + 1) 2)));
+              decode (j + 3))
+            else (
+              Buffer.add_char b frag.[j];
+              decode (j + 1))
+        in
+        decode 0;
+        let decoded = Buffer.contents b in
+        if not (String.is_valid_utf_8 decoded) then
+          fail "invalid fragment: bad percent-encoding";
+        (of_string (String.sub raw 0 i), Some decoded)
+
+  let ref_to_string (s : space) =
+    prefix ^ s.space_did ^ "/" ^ s.space_type ^ "/" ^ s.skey
 
   let to_string = function
-    | Space s -> "at://" ^ s.space_did ^ "/space/" ^ s.space_type ^ "/" ^ s.skey
+    | Space s -> ref_to_string s
     | Record r ->
-        "at://" ^ r.space_did ^ "/space/" ^ r.space_type ^ "/" ^ r.skey ^ "/"
+        prefix ^ r.space_did ^ "/" ^ r.space_type ^ "/" ^ r.skey ^ "/"
         ^ r.author_did ^ "/" ^ r.collection ^ "/" ^ r.rkey
 
   let space_of = function
@@ -340,11 +386,27 @@ end = struct
         { space_did = r.space_did; space_type = r.space_type; skey = r.skey }
 
   let is_record = function Record _ -> true | Space _ -> false
+
+  let ref_of_string raw =
+    match of_string raw with
+    | Space s -> s
+    | Record _ -> fail "expected a space ref, got a space record URI"
+
+  let is_space_ref raw =
+    match of_string raw with
+    | Space _ -> true
+    | Record _ -> false
+    | exception Invalid _ -> false
+
+  let record_uri (s : space) ~author_did ~collection ~rkey =
+    to_string
+      (record ~space_did:s.space_did ~space_type:s.space_type ~skey:s.skey
+         ~author_did ~collection ~rkey)
 end
 
 type classified = Public of Uri.t | Space of Space.t
 
-(** Route [raw] to {!module-Space} when the first path segment is [space],
+(** Route [raw] to {!module-Space} when it starts with [at:space/],
     otherwise to the public {!Uri} parser. *)
 let classify (raw : string) : classified =
   if Space.is_space_uri raw then Space (Space.of_string raw)

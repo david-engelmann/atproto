@@ -123,9 +123,15 @@ module Dag_cbor = struct
       put 1 56;
       Bytes.to_string b
 
+  (* Nesting cap: deeper input fails with [Decode_error] instead of
+     overflowing the stack. *)
+  let max_depth = 2048
+
   (** Decode one DAG-CBOR value starting at [off]. Returns
       [value, next_offset]. *)
-  let rec decode_from (s : string) (off : int) : value * int =
+  let rec decode_from ?(depth = 0) (s : string) (off : int) : value * int =
+    if depth > max_depth then fail "nesting too deep";
+    let decode_from s i = decode_from ~depth:(depth + 1) s i in
     if off >= String.length s then fail "truncated";
     let b = Char.code s.[off] in
     let major = b lsr 5 in
@@ -152,7 +158,9 @@ module Dag_cbor = struct
         let rec acc k n =
           if k = 8 then n else acc (k + 1) ((n lsl 8) lor Char.code s.[i + k])
         in
-        (acc 0 0, i + 8))
+        let n = acc 0 0 in
+        if n < 0 then fail "length too large";
+        (n, i + 8))
       else fail "indefinite lengths are not allowed in DAG-CBOR"
     in
     match major with
@@ -172,11 +180,11 @@ module Dag_cbor = struct
           (Int (-1 - n), i)
     | 2 ->
         let len, i = read_len addl (off + 1) in
-        if i + len > String.length s then fail "truncated bytes";
+        if len < 0 || len > String.length s - i then fail "truncated bytes";
         (Bytes (String.sub s i len), i + len)
     | 3 ->
         let len, i = read_len addl (off + 1) in
-        if i + len > String.length s then fail "truncated text";
+        if len < 0 || len > String.length s - i then fail "truncated text";
         (Text (String.sub s i len), i + len)
     | 4 ->
         let count, i = read_len addl (off + 1) in

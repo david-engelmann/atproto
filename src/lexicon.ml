@@ -198,6 +198,9 @@ module Lexicon = struct
     lxm : string list;
     collection : string list;
     action : string list;
+    fields : (string * Yojson.Safe.t) list;
+        (** Every field as written, for resources (e.g. [space]) whose
+            shape the fields above do not cover. *)
   }
 
   type permission_set = {
@@ -227,6 +230,7 @@ module Lexicon = struct
       lxm = string_list_field json "lxm";
       collection = string_list_field json "collection";
       action = string_list_field json "action";
+      fields = (match json with `Assoc fs -> fs | _ -> []);
     }
 
   let permission_set_body json =

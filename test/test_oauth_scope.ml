@@ -170,6 +170,312 @@ let test_chat_scopes _ =
              && s.Oauth_scope.positional = Some "chat.bsky.convo.sendMessage")
            scopes)
 
+(* [space:] permissions: vectors from bluesky-social/atproto#6031
+   packages/oauth/oauth-scopes/src/scopes/space-permission.test.ts *)
+module S = Oauth_scope.Space
+
+let pp x = x
+
+let forum =
+  S.target ~space_type:"com.atmoboards.forum" ~authority:"did:plc:abc"
+    ~skey:"default"
+
+let wildcard = S.target ~space_type:"*" ~authority:"*" ~skey:"*"
+let thread = "com.atmoboards.thread"
+
+let grant ?(params = "") () =
+  S.of_string ("space:com.atmoboards.forum?authority=*" ^ params)
+
+let test_space_parse _ =
+  let p = S.of_string "space:com.atmoboards.forum" in
+  assert_equal ~printer:pp "com.atmoboards.forum" p.space_type;
+  assert_equal ~printer:pp "self" p.authority;
+  assert_equal ~printer:pp "*" p.skey;
+  assert_equal None p.collection;
+  assert_equal [ "read"; "create"; "update"; "delete" ] p.action;
+  assert_equal None p.manage;
+  let p =
+    S.of_string
+      "space:com.atmoboards.forum?authority=did:plc:abc&skey=default&collection=com.atmoboards.thread&action=create&action=update&manage=update&manage=delete"
+  in
+  assert_equal ~printer:pp "did:plc:abc" p.authority;
+  assert_equal ~printer:pp "default" p.skey;
+  assert_equal (Some [ thread ]) p.collection;
+  assert_equal [ "create"; "update" ] p.action;
+  assert_equal (Some [ "update"; "delete" ]) p.manage;
+  List.iter
+    (fun bad -> assert_equal ~msg:bad None (S.of_string_opt bad))
+    [
+      "repo:com.atmoboards.forum";
+      "space";
+      "space:invalid";
+      "space?type=com.atmoboards.forum";
+      "space:*?authority=not-a-did";
+      "space:com.atmoboards.forum?action=bogus";
+      "space:com.atmoboards.forum?manage=bogus";
+      "space:com.atmoboards.forum?collection=not_an_nsid";
+      "space:com.atmoboards.forum?skey=";
+      "space:com.atmoboards.forum?skey=..";
+      "space:com.atmoboards.forum?skey=a%2Fb";
+    ];
+  (* the generic parser validates space tokens too *)
+  assert_raises (Oauth_scope.Invalid "invalid space scope action: bogus")
+    (fun () ->
+      Oauth_scope.parse "atproto space:com.atmoboards.forum?action=bogus");
+  assert_equal 2
+    (List.length (Oauth_scope.parse "atproto space:com.atmoboards.forum"))
+
+let test_space_consistency _ =
+  List.iter
+    (fun (input, expected) ->
+      assert_equal ~msg:input ~printer:pp expected
+        (S.to_string (S.of_string input)))
+    [
+      ("space:com.atmoboards.forum", "space:com.atmoboards.forum");
+      ("space?spaceType=com.atmoboards.forum", "space:com.atmoboards.forum");
+      ( "space:com.atmoboards.forum?authority=self&skey=*",
+        "space:com.atmoboards.forum" );
+      ( "space:com.atmoboards.forum?action=delete&action=update&action=create&action=read",
+        "space:com.atmoboards.forum" );
+      ( "space:com.atmoboards.forum?action=delete&action=read_self",
+        "space:com.atmoboards.forum?action=read_self&action=delete" );
+      ( "space:com.atmoboards.forum?manage=delete&manage=update",
+        "space:com.atmoboards.forum?manage=update&manage=delete" );
+      ( "space:com.atmoboards.forum?collection=com.atmoboards.thread&collection=com.atmoboards.reply&collection=com.atmoboards.thread",
+        "space:com.atmoboards.forum?collection=com.atmoboards.reply&collection=com.atmoboards.thread"
+      );
+      ( "space:com.atmoboards.forum?collection=com.atmoboards.thread&collection=*",
+        "space:com.atmoboards.forum?collection=*" );
+      ("space:*?authority=*", "space:*?authority=*");
+      ( "space?action=create&collection=com.atmoboards.thread&skey=default&authority=did:plc:abc&spaceType=com.atmoboards.forum",
+        "space:com.atmoboards.forum?authority=did:plc:abc&skey=default&collection=com.atmoboards.thread&action=create"
+      );
+      ( "space:com.atmoboards.forum?action=read&manage=update",
+        "space:com.atmoboards.forum?action=read&manage=update" );
+    ]
+
+let test_space_scope_needed_for _ =
+  assert_equal ~printer:pp
+    "space:com.atmoboards.forum?authority=did:plc:abc&skey=default&action=read"
+    (S.scope_needed_for forum S.Read);
+  assert_equal ~printer:pp
+    "space:com.atmoboards.forum?authority=did:plc:abc&skey=default&collection=com.atmoboards.thread&action=create"
+    (S.scope_needed_for forum (S.Write ("create", thread)));
+  assert_equal ~printer:pp
+    "space:com.atmoboards.forum?authority=did:plc:abc&skey=default&action=read_self&manage=update"
+    (S.scope_needed_for forum (S.Manage "update"));
+  assert_equal ~printer:pp "space:*?authority=*&action=read_self"
+    (S.scope_needed_for wildcard S.Read_self);
+  List.iter
+    (fun op ->
+      assert_bool "suggested scope matches"
+        (S.matches (S.of_string (S.scope_needed_for forum op)) forum op))
+    [
+      S.Read;
+      S.Read_self;
+      S.Write ("create", thread);
+      S.Write ("delete", "*");
+      S.Manage "delete";
+    ]
+
+let test_space_matches _ =
+  assert_bool "read" (S.matches (grant ()) forum S.Read);
+  assert_bool "action excludes read"
+    (not (S.matches (grant ~params:"&action=create" ()) forum S.Read));
+  assert_bool "read-only grant"
+    (not
+       (S.matches
+          (grant ~params:"&action=read&collection=*" ())
+          forum
+          (S.Write ("create", thread))));
+  assert_bool "no collection, no writes"
+    (not (S.matches (grant ()) forum (S.Write ("create", thread))));
+  assert_bool "collection=*"
+    (S.matches
+       (grant ~params:"&collection=*" ())
+       forum
+       (S.Write ("create", thread)));
+  assert_bool "every collection needs *"
+    (S.matches
+       (grant ~params:"&collection=*" ())
+       forum
+       (S.Write ("delete", "*")));
+  assert_bool "named collection is not *"
+    (not
+       (S.matches
+          (grant ~params:("&collection=" ^ thread) ())
+          forum
+          (S.Write ("delete", "*"))));
+  let named = grant ~params:("&collection=" ^ thread) () in
+  assert_bool "named collection"
+    (S.matches named forum (S.Write ("create", thread)));
+  assert_bool "other collection"
+    (not (S.matches named forum (S.Write ("create", "com.atmoboards.reply"))));
+  let manage = grant ~params:"&manage=update" () in
+  assert_bool "manage update" (S.matches manage forum (S.Manage "update"));
+  assert_bool "manage delete" (not (S.matches manage forum (S.Manage "delete")));
+  assert_bool "no manage by default"
+    (not (S.matches (grant ()) forum (S.Manage "update")));
+  assert_bool "read implies read_self"
+    (S.matches (grant ~params:"&action=read" ()) forum S.Read_self);
+  let self_only = grant ~params:"&action=read_self" () in
+  assert_bool "read_self" (S.matches self_only forum S.Read_self);
+  assert_bool "read_self is not read" (not (S.matches self_only forum S.Read));
+  assert_bool "read_self ignores collection"
+    (S.matches
+       (grant ~params:("&action=read_self&collection=" ^ thread) ())
+       forum S.Read_self);
+  let any = S.of_string "space:*?authority=*" in
+  assert_bool "any type"
+    (S.matches any
+       (S.target ~space_type:"com.example.group" ~authority:"did:plc:abc"
+          ~skey:"default")
+       S.Read);
+  assert_bool "other type"
+    (not
+       (S.matches (grant ())
+          (S.target ~space_type:"com.example.group" ~authority:"did:plc:abc"
+             ~skey:"default")
+          S.Read));
+  let exact =
+    S.of_string "space:com.atmoboards.forum?authority=did:plc:abc&skey=default"
+  in
+  assert_bool "exact" (S.matches exact forum S.Read);
+  assert_bool "other authority"
+    (not
+       (S.matches exact
+          (S.target ~space_type:"com.atmoboards.forum"
+             ~authority:"did:plc:other" ~skey:"default")
+          S.Read));
+  assert_bool "other skey"
+    (not
+       (S.matches exact
+          (S.target ~space_type:"com.atmoboards.forum" ~authority:"did:plc:abc"
+             ~skey:"other")
+          S.Read));
+  assert_bool "wildcard target, narrow grant"
+    (not (S.matches (grant ()) wildcard S.Read_self));
+  assert_bool "wildcard target, wildcard grant"
+    (S.matches any wildcard S.Read_self);
+  assert_bool "unresolved self"
+    (not (S.matches (S.of_string "space:com.atmoboards.forum") forum S.Read));
+  (* a space ref as the target; its DID is the authority *)
+  let tg =
+    S.target_of_ref "at:space/did:plc:abc/com.atmoboards.forum/default"
+  in
+  assert_bool "space ref"
+    (S.allows "atproto space:com.atmoboards.forum?authority=did:plc:abc" tg
+       S.Read);
+  assert_bool "space ref, other scope"
+    (not (S.allows "atproto transition:generic" tg S.Read))
+
+let test_space_issuance _ =
+  let p =
+    S.resolve_authority
+      (S.of_string "space:com.atmoboards.forum?action=read")
+      ~did:"did:plc:abc"
+  in
+  assert_equal ~printer:pp
+    "space:com.atmoboards.forum?authority=did:plc:abc&action=read"
+    (S.to_string p);
+  assert_bool "resolved matches" (S.matches p forum S.Read);
+  let g = grant () in
+  assert_bool "non-self unchanged"
+    (S.resolve_authority g ~did:"did:plc:abc" == g);
+  let d = S.with_default_collections g [ thread; "com.atmoboards.reply" ] in
+  assert_equal ~printer:pp
+    "space:com.atmoboards.forum?authority=*&collection=com.atmoboards.reply&collection=com.atmoboards.thread"
+    (S.to_string d);
+  assert_bool "defaulted collection"
+    (S.matches d forum (S.Write ("create", thread)));
+  let named = grant ~params:("&collection=" ^ thread) () in
+  assert_bool "named unchanged"
+    (S.with_default_collections named [ "com.atmoboards.reply" ] == named);
+  assert_bool "empty list no-op" (S.with_default_collections g [] == g);
+  assert_equal ~printer:pp
+    "space:com.atmoboards.forum?authority=did:plc:abc&skey=default&collection=com.atmoboards.thread&action=create"
+    (S.to_string
+       {
+         S.space_type = "com.atmoboards.forum";
+         authority = "did:plc:abc";
+         skey = "default";
+         collection = Some [ thread ];
+         action = [ "create" ];
+         manage = None;
+       })
+
+(* include-scope.test.ts: space permissions of a permission set, under
+   its authority only. *)
+let calendar_set =
+  Atproto.Lexicon.Lexicon.parse_permission_set
+    (Yojson.Safe.from_string
+       {|{"lexicon":1,"id":"com.example.calendar.auth","defs":{"main":{"type":"permission-set","permissions":[
+         {"type":"permission","resource":"space","spaceType":"com.example.calendar.group","action":["read","create","update","delete"]},
+         {"type":"permission","resource":"space","spaceType":"com.example.calendar.event","authority":"*","collection":["com.other.note"]},
+         {"type":"permission","resource":"space","spaceType":"com.other.group"},
+         {"type":"permission","resource":"space","spaceType":"*","authority":"*"},
+         {"type":"permission","resource":"space","spaceType":["com.example.calendar.group"]},
+         {"type":"permission","resource":"space","spaceType":"com.example.calendar.group","collection":"com.example.calendar.event"},
+         {"type":"permission","resource":"space","spaceType":"com.example.calendar.group","bogus":true}
+       ]}}}|})
+
+let test_space_include _ =
+  assert_equal ~printer:(String.concat " ")
+    [
+      "space:com.example.calendar.group";
+      "space:com.example.calendar.event?authority=*&collection=com.other.note";
+    ]
+    (List.map S.to_string (S.of_permission_set calendar_set));
+  assert_equal ~printer:(String.concat " ")
+    [
+      "space:com.example.calendar.group";
+      "space:com.example.calendar.event?authority=*&collection=com.other.note";
+    ]
+    (List.map Oauth_scope.to_string (Oauth_scope.expand_include calendar_set));
+  let get_permission_set = function
+    | "com.example.calendar.auth" -> Some calendar_set
+    | _ -> None
+  in
+  assert_equal ~printer:(String.concat " ")
+    [
+      "space:com.example.calendar.group";
+      "space:com.example.calendar.event?authority=*&collection=com.other.note";
+      "space:com.atmoboards.forum";
+    ]
+    (List.map S.to_string
+       (S.of_scopes ~get_permission_set
+          "atproto include:com.example.calendar.auth include:com.unknown.auth \
+           space:com.atmoboards.forum"));
+  assert_equal [] (S.of_scopes "include:com.example.calendar.auth");
+  assert_bool "parent authority"
+    (S.is_parent_authority ~include_nsid:"com.example.calendar.auth"
+       "com.example.calendar.group");
+  assert_bool "sibling authority"
+    (not
+       (S.is_parent_authority ~include_nsid:"com.example.calendar.auth"
+          "com.example.calendars.group"))
+
+let test_space_wire_edges _ =
+  (* upstream leaves "%" unescaped (normalizeURIComponent) *)
+  assert_equal ~printer:pp
+    "space:com.example.y?authority=did:web:localhost%3A1234"
+    (S.to_string
+       {
+         S.space_type = "com.example.y";
+         authority = "did:web:localhost%3A1234";
+         skey = "*";
+         collection = None;
+         action = [ "read"; "create"; "update"; "delete" ];
+         manage = None;
+       });
+  (* an empty positional plus a named spaceType is rejected, as upstream *)
+  List.iter
+    (fun bad ->
+      match Oauth_scope.parse bad with
+      | _ -> assert_failure ("accepted " ^ bad)
+      | exception Oauth_scope.Invalid _ -> ())
+    [ "space:?spaceType=com.atmoboards.forum"; "space:" ]
+
 let suite =
   "oauth_scope"
   >::: [
@@ -184,6 +490,13 @@ let suite =
          "test_metadata_parses_granular" >:: test_metadata_parses_granular;
          "test_official_permission_sets" >:: test_official_permission_sets;
          "test_chat_scopes" >:: test_chat_scopes;
+         "test_space_parse" >:: test_space_parse;
+         "test_space_consistency" >:: test_space_consistency;
+         "test_space_scope_needed_for" >:: test_space_scope_needed_for;
+         "test_space_matches" >:: test_space_matches;
+         "test_space_issuance" >:: test_space_issuance;
+         "test_space_include" >:: test_space_include;
+         "test_space_wire_edges" >:: test_space_wire_edges;
        ]
 
 let () = run_test_tt_main suite
