@@ -1,0 +1,10 @@
+{
+  "name": "atproto-ocaml-local-space-env",
+  "private": true,
+  "engines": {
+    "node": "^22.22.3 || ^24.11.1 || >=25.1.0"
+  },
+  "dependencies": {
+    "@atproto/dev-env": "0.8.6"
+  }
+}

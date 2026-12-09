@@ -33,3 +33,9 @@ docker/dev-env/node_modules/
 docker/dev-env/dev-env.log
 docker/dev-env/dev-env.pid
 docker/dev-env/generated.env
+
+# Spaces interop network (started by scripts/local-spaces.sh)
+docker/space-env/node_modules/
+docker/space-env/space-env.log
+docker/space-env/space-env.pid
+docker/space-env/generated.env

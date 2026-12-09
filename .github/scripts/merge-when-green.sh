@@ -11,7 +11,7 @@ WORKFLOW_CONCLUSION="${WORKFLOW_CONCLUSION:-}"
 DRY_RUN="${MERGE_WHEN_GREEN_DRY_RUN:-}"
 
 # TestSuite jobs that must be green for non-docs PRs.
-TESTSUITE_PREFIXES=(build lint-doc lint-fmt lint-opam local-pds)
+TESTSUITE_PREFIXES=(build lint-doc lint-fmt lint-opam local-pds local-spaces)
 
 log() { printf '%s\n' "$*"; }
 
@@ -139,7 +139,7 @@ should_merge_pr() {
     mode="docs"
     log "PR #$n: docs-only heuristic (lint-fmt + lint-doc)"
   else
-    log "PR #$n: require TestSuite jobs (build, local-pds, lint-*)"
+    log "PR #$n: require TestSuite jobs (build, local-pds, local-spaces, lint-*)"
   fi
 
   # Successful TestSuite workflow_run for this exact SHA is enough for
@@ -332,6 +332,7 @@ run_self_test() {
     {"name":"lint-opam (ubuntu-22.04, 4.14.1)","state":"SUCCESS","bucket":"pass","workflow":"TestSuite"},
     {"name":"build (ubuntu-22.04, 4.14.1)","state":"SUCCESS","bucket":"pass","workflow":"TestSuite"},
     {"name":"local-pds","state":"SUCCESS","bucket":"pass","workflow":"TestSuite"},
+    {"name":"local-spaces","state":"SUCCESS","bucket":"pass","workflow":"TestSuite"},
     {"name":"deploy-pages","state":"SKIPPED","bucket":"skipping","workflow":"TestSuite"},
     {"name":"lexicon-pin","state":"PENDING","bucket":"pending","workflow":"Lexicon pin drift"}
   ]'
@@ -339,7 +340,8 @@ run_self_test() {
     {"name":"lint-fmt (ubuntu-22.04, 4.14.1)","state":"SUCCESS","bucket":"pass","workflow":"TestSuite"},
     {"name":"lint-doc (ubuntu-22.04, 4.14.1)","state":"SUCCESS","bucket":"pass","workflow":"TestSuite"},
     {"name":"lint-opam (ubuntu-22.04, 4.14.1)","state":"SUCCESS","bucket":"pass","workflow":"TestSuite"},
-    {"name":"local-pds","state":"SUCCESS","bucket":"pass","workflow":"TestSuite"}
+    {"name":"local-pds","state":"SUCCESS","bucket":"pass","workflow":"TestSuite"},
+    {"name":"local-spaces","state":"SUCCESS","bucket":"pass","workflow":"TestSuite"}
   ]'
   failing_fmt='[
     {"name":"lint-fmt (ubuntu-22.04, 4.14.1)","state":"FAILURE","bucket":"fail","workflow":"TestSuite"},
@@ -356,6 +358,7 @@ run_self_test() {
     {"name":"lint-opam (ubuntu-22.04, 4.14.1)","state":"SUCCESS","bucket":"pass","workflow":"TestSuite"},
     {"name":"build (ubuntu-22.04, 4.14.1)","state":"SUCCESS","bucket":"pass","workflow":"TestSuite"},
     {"name":"local-pds","state":"SUCCESS","bucket":"pass","workflow":"TestSuite"},
+    {"name":"local-spaces","state":"SUCCESS","bucket":"pass","workflow":"TestSuite"},
     {"name":"lexicon-pin","state":"FAILURE","bucket":"fail","workflow":"Lexicon pin drift"}
   ]'
   failing_fmt_and_pin='[
@@ -367,9 +370,13 @@ run_self_test() {
   printf '%s\n' "$docs_pending_build" | checks_are_green docs \
     || { log "FAIL: docs-only should pass with pending build"; fail=1; }
   printf '%s\n' "$docs_pending_build" | checks_are_green full \
-    && { log "FAIL: full mode should wait for build/local-pds"; fail=1; }
+    && { log "FAIL: full mode should wait for build/local-pds/local-spaces"; fail=1; }
   printf '%s\n' "$full_green" | checks_are_green full \
     || { log "FAIL: full TestSuite green should pass (lexicon-pin pending ok)"; fail=1; }
+  printf '%s\n' "$full_green" \
+    | jq '(.[] | select(.name == "local-spaces")) |= (.state = "PENDING" | .bucket = "pending")' \
+    | checks_are_green full \
+    && { log "FAIL: pending local-spaces should block full mode"; fail=1; }
   printf '%s\n' "$missing_build" | checks_are_green full \
     && { log "FAIL: missing build should not pass full mode"; fail=1; }
   printf '%s\n' "$failing_fmt" | checks_are_green docs \
