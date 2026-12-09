@@ -8,7 +8,7 @@ The AT Protocol is the open protocol behind Bluesky. A client has to do several 
 
 ## Why it matters now
 
-Accounts are portable between hosts, so a client cannot hard-code one server. It has to resolve identity first and then call the host the DID document names. The reproduce section below shows a case where that matters: the shared entryway host answers `resolveHandle` but does not answer repo reads for this client, while the account's own PDS does.
+Accounts are portable between hosts, so a client cannot hard-code one server. It has to resolve identity first and then call the host the DID document names. Hosts also differ in what they serve: the public AppView answers feed and profile queries but not repo reads, and the entryway answers repo reads but not every AppView query. The finding below shows what that cost this client before 2.0.0.
 
 ## Mechanism
 
@@ -23,23 +23,28 @@ The package does not host a PDS, chat service, or video transcoder. See the scop
 
 ## Measured results
 
-All runs used the OCaml 5.3.0 `ocaml/opam` Docker image (Debian 12, arm64) on a laptop on a home network, on 2026-12-03.
+All runs used OCaml 5.3.0 in an `ocaml/opam` Ubuntu 22.04 Docker image (arm64) on a laptop on a home network, on 2026-12-09, at the 2.0.0 release candidate.
 
 | Measurement | Result |
 | --- | --- |
-| Source size | 67 `.ml` files under `src/`, 31044 lines |
-| Offline test suite, `dune runtest -p atproto` | 68 test executables report `Ran:` lines, which sum to 745 test cases, exit 0 |
-| `examples/quickstart.exe`, 10 runs, whole process wall time | min 1593 ms, median 2018.5 ms, max 2693 ms |
-| `examples/did_document.exe`, 10 runs | min 1787 ms, median 2424 ms, max 2965 ms |
-| `examples/public_repo.exe`, 10 runs | min 1283 ms, median 1635.5 ms, max 2922 ms |
+| Source size | 70 `.ml` files under `src/`, 37153 lines |
+| Offline test suite, `dune runtest -p atproto` | 72 test executables report `Ran:` lines, which sum to 802 test cases, exit 0 |
+| `examples/quickstart.exe`, 10 runs, whole process wall time | min 201 ms, median 226 ms, max 249 ms |
+| `examples/did_document.exe`, 10 runs | min 218 ms, median 233 ms, max 255 ms |
+| `examples/public_repo.exe`, 10 runs | min 446 ms, median 471.5 ms, max 612 ms |
 
-The timings include process start and several network round trips each, so they measure the examples end to end, not the library alone. A first batch of the same loop gave medians of 1704 ms for `did_document` and 2303.5 ms for `public_repo`, so treat the figures as seconds, not as a benchmark.
+The timings include process start and several network round trips each, so they measure the examples end to end, not the library alone. The same loop on 2026-12-03 on a slower network gave medians near 2 seconds, so treat the figures as a rough scale, not as a benchmark.
 
 ### A finding from the public-network runs
 
-For `jay.bsky.team` on 2026-12-03, calling `describeRepo` on `bsky.social` with this client returned `MethodNotImplemented`, and `listRecords` returned no records. The same calls against the account's PDS (`morel.us-east.host.bsky.network`) worked. A plain `curl` of the `bsky.social` URL returned 200, so the difference is in how the client sends the request (the library puts the query pairs in a GET body). That is a client behavior to fix in `src/`, which this documentation change does not touch. `examples/public_repo.ml` avoids it by resolving the PDS first, which is also the portable approach.
+On 2026-12-03, `Repo.describe_repo_parsed` for `jay.bsky.team` without `~host` returned `MethodNotImplemented`, and `Repo.list_records_parsed` returned no records, while the same calls against the account's PDS worked. Two library behaviors combined:
 
-On the same day an unauthenticated `Feed.search_posts` call to `public.api.bsky.app` returned HTTP 403, so the quick start no longer uses it.
+- Without a session, every call went to the public AppView (`public.api.bsky.app`), which answers `describeRepo` and `listRecords` with HTTP 501.
+- The XRPC helpers ignored the HTTP status, so the 501 error body was parsed as an empty result instead of failing.
+
+2.0.0 fixes both. Sessionless `com.atproto.repo`, `server`, `temp`, and `identity` calls go to the entryway (`ATP_HOST`, default `bsky.social`), which serves them, and any HTTP status of 400 or above raises `Error.Error.Xrpc_error`. `examples/public_repo.ml` still calls the account's PDS, the portable approach.
+
+On the same day an unauthenticated `Feed.search_posts` call to `public.api.bsky.app` returned HTTP 403, so the quick start does not use it. In 2.0.0 that call raises `Xrpc_error (403, ...)`.
 
 ## Reproduce
 
@@ -68,11 +73,11 @@ Time one example ten times, sorted, from the repository root:
 for i in $(seq 1 10); do s=$(date +%s%N); ./_build/default/examples/public_repo.exe > /dev/null; echo $(( ($(date +%s%N) - s) / 1000000 )); done | sort -n
 ```
 
-Show the entryway difference with `curl`, then with the PDS host from the `did_document` output:
+Show which host serves repo reads with `curl`:
 
 ```shell
+curl -s -o /dev/null -w "%{http_code}\n" "https://public.api.bsky.app/xrpc/com.atproto.repo.describeRepo?repo=jay.bsky.team"
 curl -s -o /dev/null -w "%{http_code}\n" "https://bsky.social/xrpc/com.atproto.repo.describeRepo?repo=jay.bsky.team"
-curl -s "https://morel.us-east.host.bsky.network/xrpc/com.atproto.repo.describeRepo?repo=jay.bsky.team" | head -c 120
 ```
 
-The account and its PDS can change over time, so re-run `examples/did_document.exe` to find the current host.
+The first prints 501 and the second 200. The account and its PDS can change over time, so re-run `examples/did_document.exe` to find the current host.

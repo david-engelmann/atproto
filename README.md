@@ -61,7 +61,9 @@ record at://did:plc:oky5czdrnfjpqslsw2a5iclo/app.bsky.actor.profile/self
 type   app.bsky.actor.profile
 ```
 
-`public_repo` sends its repo calls to the account's PDS. On 2026-12-03 `describeRepo` and `listRecords` through the shared `bsky.social` host did not work for this client (see [docs/WRITEUP.md](docs/WRITEUP.md)).
+`public_repo` sends its repo calls to the account's PDS, which works wherever the account is hosted. Without `~host`, sessionless repo reads go to the entryway (`ATP_HOST`, default `bsky.social`).
+
+A call that fails at the host raises `Error.Error.Xrpc_error (status, { error; message })`, for example `Xrpc_error (401, { error = "ExpiredToken"; _ })`.
 
 Search needs a session. On 2026-12-03 an unauthenticated `Feed.search_posts` call to `public.api.bsky.app` returned HTTP 403, so it is not part of the no-auth run above.
 

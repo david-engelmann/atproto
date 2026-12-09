@@ -139,6 +139,11 @@ substitute for `git log`.
 
 ### Added
 
+- Public-network examples with no session: `examples/did_document.ml`
+  (read a `did:plc` document) and `examples/public_repo.ml` (resolve a
+  handle to its PDS, then read the repo). The quick start shows real
+  output, and `docs/WRITEUP.md` explains the design with measured
+  results.
 - **Current Bluesky lexicons** (bsky `cfaf2d9b`):
   - Post editing: `Feed.get_post_versions`
     (`app.bsky.feed.getPostVersions`); `edited_at` on post views and

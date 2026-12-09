@@ -2,9 +2,9 @@
    PDS, then describe the repo, list a collection, and fetch one record
    from that PDS. Needs network. No ATP_AUTH.
 
-   The calls go to the account's own PDS because the shared entryway
-   host (bsky.social) does not answer describeRepo or listRecords for
-   this client as of 2026-12-03. *)
+   The calls go to the account's own PDS, which works wherever the
+   account is hosted. Without ~host, sessionless repo reads go to the
+   entryway (ATP_HOST, default bsky.social). *)
 
 open Atproto.Identity
 open Atproto.Repo
