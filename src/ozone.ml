@@ -41,7 +41,20 @@ module Ozone = struct
   }
 
   type comment_only_event = { comment : string option }
-  type report_event = { comment : string option; report_type : string }
+
+  type report_event = {
+    comment : string option;
+    report_type : string;
+    appeal_submitted_by : string option;
+    appeal_action_type : string option;
+    appeal_action_id : int option;
+    appeal_label : string option;
+  }
+
+  type reverse_takedown_event = {
+    comment : string option;
+    strike_expires_at : string option;
+  }
 
   type label_event = {
     comment : string option;
@@ -124,7 +137,7 @@ module Ozone = struct
     [ `Comment of comment_event
     | `Acknowledge of acknowledge_event
     | `Takedown of takedown_event
-    | `Reverse_takedown of comment_only_event
+    | `Reverse_takedown of reverse_takedown_event
     | `Report of report_event
     | `Label of label_event
     | `Escalate of comment_only_event
@@ -279,6 +292,32 @@ module Ozone = struct
       `Repo_ref { did = Client.string_member json "did" }
     else `Unknown json
 
+  (* [field] parsed as a subject union; a missing or non-object value is
+     [`Unknown]. *)
+  let subject_member json field : subject =
+    match Yojson.Safe.Util.member field json with
+    | `Assoc _ as s -> parse_subject s
+    | other -> `Unknown other
+
+  (* Required nested object [field]; a missing value parses as [{}] (like
+     [Client.string_member] defaulting to [""]). *)
+  let assoc_member json field : Yojson.Safe.t =
+    match Yojson.Safe.Util.member field json with
+    | `Assoc _ as o -> o
+    | _ -> `Assoc []
+
+  (* Optional nested object [field] through [parse]. *)
+  let assoc_opt parse json field =
+    match Yojson.Safe.Util.member field json with
+    | `Assoc _ as o -> Some (parse o)
+    | _ -> None
+
+  (* Optional [unknown] lexicon value [field] (raw JSON). *)
+  let unknown_opt json field : Yojson.Safe.t option =
+    match Yojson.Safe.Util.member field json with
+    | `Null -> None
+    | other -> Some other
+
   let parse_event json : event =
     let t = type_name json in
     let comment = Client.string_opt json "comment" in
@@ -305,9 +344,21 @@ module Ozone = struct
           policies = string_list json "policies";
         }
     else if ends_with "modEventReverseTakedown" t then
-      `Reverse_takedown { comment }
+      `Reverse_takedown
+        {
+          comment;
+          strike_expires_at = Client.string_opt json "strikeExpiresAt";
+        }
     else if ends_with "modEventReport" t then
-      `Report { comment; report_type = Client.string_member json "reportType" }
+      `Report
+        {
+          comment;
+          report_type = Client.string_member json "reportType";
+          appeal_submitted_by = Client.string_opt json "appealSubmittedBy";
+          appeal_action_type = Client.string_opt json "appealActionType";
+          appeal_action_id = Client.int_opt json "appealActionId";
+          appeal_label = Client.string_opt json "appealLabel";
+        }
     else if ends_with "modEventLabel" t then
       `Label
         {
@@ -544,8 +595,13 @@ module Ozone = struct
       ]
 
   (** [tools.ozone.moderation.emitEvent#reportAction] payload ([ids] /
-      [types] / [all] / [note]). *)
-  let report_action ?ids ?(types = []) ?all ?note () : Yojson.Safe.t =
+      [types] / [all] / [all_owned] / [subjects] / [subject_types] /
+      [note] / [is_automated]). [subjects] are [repo_ref] / [strong_ref]
+      values; [subjects] and [subject_types] are mutually exclusive and both
+      need an account event subject (checked by Ozone, not here). Empty
+      lists are omitted. *)
+  let report_action ?ids ?(types = []) ?all ?all_owned ?(subjects = [])
+      ?(subject_types = []) ?note ?is_automated () : Yojson.Safe.t =
     `Assoc
       ((match ids with
        | Some xs -> [ ("ids", `List (List.map (fun n -> `Int n) xs)) ]
@@ -554,7 +610,18 @@ module Ozone = struct
         | [] -> []
         | xs -> [ ("types", `List (List.map (fun s -> `String s) xs)) ])
       @ (match all with Some b -> [ ("all", `Bool b) ] | None -> [])
-      @ match note with Some n -> [ ("note", `String n) ] | None -> [])
+      @ (match all_owned with
+        | Some b -> [ ("allOwned", `Bool b) ]
+        | None -> [])
+      @ (match subjects with [] -> [] | xs -> [ ("subjects", `List xs) ])
+      @ (match subject_types with
+        | [] -> []
+        | xs -> [ ("subjectTypes", `List (List.map (fun s -> `String s) xs)) ])
+      @ (match note with Some n -> [ ("note", `String n) ] | None -> [])
+      @
+      match is_automated with
+      | Some b -> [ ("isAutomated", `Bool b) ]
+      | None -> [])
 
   (** JSON body for [tools.ozone.moderation.emitEvent]. *)
   let emit_event_body ~event ~subject ~created_by ?subject_blob_cids
@@ -667,13 +734,18 @@ module Ozone = struct
           match t.policies with
           | [] -> []
           | xs -> [ ("policies", event_strings xs) ])
-    | `Reverse_takedown c ->
+    | `Reverse_takedown r ->
         event_object "modEventReverseTakedown"
-          (opt_event_string "comment" c.comment)
+          (opt_event_string "comment" r.comment
+          @ opt_event_string "strikeExpiresAt" r.strike_expires_at)
     | `Report r ->
         event_object "modEventReport"
           (("reportType", `String r.report_type)
-          :: opt_event_string "comment" r.comment)
+           :: opt_event_string "comment" r.comment
+          @ opt_event_string "appealSubmittedBy" r.appeal_submitted_by
+          @ opt_event_string "appealActionType" r.appeal_action_type
+          @ opt_event_int "appealActionId" r.appeal_action_id
+          @ opt_event_string "appealLabel" r.appeal_label)
     | `Label l ->
         event_object "modEventLabel"
           (("createLabelVals", event_strings l.create_label_vals)
@@ -846,6 +918,74 @@ module Ozone = struct
       ~subject:(subject_to_json subject) ~created_by ?subject_blob_cids
       ?external_id ?mod_tool ?report_action ()
 
+  type failed_event = {
+    error : string;
+    error_name : string option;
+    subject : subject;
+    original : Yojson.Safe.t;
+  }
+
+  type emit_events_result = {
+    events : mod_event list;
+    failed_events : failed_event list;
+  }
+
+  let parse_failed_event json : failed_event =
+    {
+      error = Client.string_member json "error";
+      error_name = Client.string_opt json "errorName";
+      subject = subject_member json "subject";
+      original = json;
+    }
+
+  let parse_emit_events_result json : emit_events_result =
+    {
+      events = List.map parse_mod_event (Client.list_member json "events");
+      failed_events =
+        List.map parse_failed_event (Client.list_member json "failedEvents");
+    }
+
+  (** [tools.ozone.moderation.emitEvents#subjectEntry]: one [subject]
+      ([repo_ref] / [strong_ref]) with optional [subjectBlobCids],
+      [externalId], and per-entry [report_action]. *)
+  let subject_entry ~subject ?subject_blob_cids ?external_id ?report_action () :
+      Yojson.Safe.t =
+    `Assoc
+      (("subject", subject)
+       ::
+       (match subject_blob_cids with
+       | Some cids -> [ ("subjectBlobCids", event_strings cids) ]
+       | None -> [])
+      @ opt_event_string "externalId" external_id
+      @
+      match report_action with Some r -> [ ("reportAction", r) ] | None -> [])
+
+  (** JSON body for [tools.ozone.moderation.emitEvents]. [subjects] are
+      [subject_entry] values (at most 100); [event] is one of the bulk
+      event types (takedown, acknowledge, label, report, reverse takedown,
+      resolve appeal, email, tag, revoke account credentials). *)
+  let emit_events_body ~event ~subjects ~created_by ?mod_tool () : Yojson.Safe.t
+      =
+    `Assoc
+      ([
+         ("event", event);
+         ("subjects", `List subjects);
+         ("createdBy", `String created_by);
+       ]
+      @ match mod_tool with Some t -> [ ("modTool", t) ] | None -> [])
+
+  (** Emit one event on many subjects via
+      [tools.ozone.moderation.emitEvents]. Each subject is processed
+      independently; per-subject failures come back in [failed_events]
+      ([errorName] such as [AlreadyTakendown]), not as an exception. *)
+  let emit_events (s : Session.session) ~proxy ?host ~event ~subjects
+      ~created_by ?mod_tool () : emit_events_result =
+    Client.post_json ~session:s ?host ~extra:(proxy_headers proxy)
+      "tools.ozone.moderation.emitEvents"
+      (Yojson.Safe.to_string
+         (emit_events_body ~event ~subjects ~created_by ?mod_tool ()))
+    |> parse_emit_events_result
+
   (** Moderation events via [tools.ozone.moderation.queryEvents] on the Ozone
       host with a service-auth JWT (no [atproto-proxy]). *)
   let query_events_service ~bearer ~host ?types ?created_by ?subject ?limit
@@ -887,6 +1027,31 @@ module Ozone = struct
     Client.get_json ~session:s ?host ~extra:(proxy_headers proxy)
       "tools.ozone.server.getConfig" []
     |> parse_server_config
+
+  type notification_config = { channels : string list }
+
+  type server_capabilities = {
+    notifications : notification_config option;
+    original : Yojson.Safe.t;
+  }
+
+  let parse_server_capabilities json : server_capabilities =
+    {
+      notifications =
+        assoc_opt
+          (fun o : notification_config ->
+            { channels = string_list o "channels" })
+          json "notifications";
+      original = json;
+    }
+
+  (** Optional Ozone features via [tools.ozone.server.getCapabilities]
+      ([notifications.channels]: [inApp] / [push]). *)
+  let get_capabilities (s : Session.session) ~proxy ?host () :
+      server_capabilities =
+    Client.get_json ~session:s ?host ~extra:(proxy_headers proxy)
+      "tools.ozone.server.getCapabilities" []
+    |> parse_server_capabilities
 
   type subject_view = { subject : string; original : Yojson.Safe.t }
   type subjects = { subjects : subject_view list }
@@ -1560,11 +1725,35 @@ module Ozone = struct
          "tools.ozone.team.deleteMember"
          (Yojson.Safe.to_string (`Assoc [ ("did", `String did) ])))
 
+  type online_member = { did : string; last_active : string }
+  type online_members = { members : online_member list }
+
+  let parse_online_member json : online_member =
+    {
+      did = Client.string_member json "did";
+      last_active = Client.string_member json "lastActive";
+    }
+
+  let parse_online_members json : online_members =
+    {
+      members = List.map parse_online_member (Client.list_member json "members");
+    }
+
+  (** Recently active team members, latest first, via
+      [tools.ozone.team.listOnlineMembers]. *)
+  let list_online_members (s : Session.session) ~proxy ?limit () :
+      online_members =
+    Client.get_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.team.listOnlineMembers"
+      (Client.opt_int "limit" limit)
+    |> parse_online_members
+
   type url_rule = {
     url : string;
     pattern_type : string option;
     action : string option;
     reason : string option;
+    source : string option;
     created_by : string option;
     original : Yojson.Safe.t;
   }
@@ -1581,6 +1770,7 @@ module Ozone = struct
         | None -> Client.string_opt json "patternType");
       action = Client.string_opt json "action";
       reason = Client.string_opt json "reason";
+      source = Client.string_opt json "source";
       created_by = Client.string_opt json "createdBy";
       original = json;
     }
@@ -1595,9 +1785,11 @@ module Ozone = struct
           | xs -> xs);
     }
 
-  (** JSON body for [tools.ozone.safelink.queryRules]. *)
+  (** JSON body for [tools.ozone.safelink.queryRules]. Optional [source]
+      filters by exact rule source (omit for all sources). *)
   let query_safelink_rules_body ?cursor ?limit ?(urls = []) ?pattern_type
-      ?(actions = []) ?reason ?created_by ?sort_direction () : Yojson.Safe.t =
+      ?(actions = []) ?reason ?source ?created_by ?sort_direction () :
+      Yojson.Safe.t =
     `Assoc
       ((match cursor with Some c -> [ ("cursor", `String c) ] | None -> [])
       @ (match limit with Some n -> [ ("limit", `Int n) ] | None -> [])
@@ -1611,6 +1803,7 @@ module Ozone = struct
         | [] -> []
         | xs -> [ ("actions", `List (List.map (fun a -> `String a) xs)) ])
       @ (match reason with Some r -> [ ("reason", `String r) ] | None -> [])
+      @ (match source with Some s -> [ ("source", `String s) ] | None -> [])
       @ (match created_by with
         | Some d -> [ ("createdBy", `String d) ]
         | None -> [])
@@ -1621,46 +1814,49 @@ module Ozone = struct
 
   (** URL rules via [tools.ozone.safelink.queryRules]. *)
   let query_safelink_rules (s : Session.session) ~proxy ?cursor ?limit
-      ?(urls = []) ?pattern_type ?(actions = []) ?reason ?created_by
+      ?(urls = []) ?pattern_type ?(actions = []) ?reason ?source ?created_by
       ?sort_direction () : url_rules =
     Client.post_json ~session:s ~extra:(proxy_headers proxy)
       "tools.ozone.safelink.queryRules"
       (Yojson.Safe.to_string
          (query_safelink_rules_body ?cursor ?limit ~urls ?pattern_type ~actions
-            ?reason ?created_by ?sort_direction ()))
+            ?reason ?source ?created_by ?sort_direction ()))
     |> parse_url_rules
 
   (* Official addRule / updateRule / removeRule take `pattern` (not
-     patternType) and return tools.ozone.safelink.defs#event. *)
+     patternType) and return tools.ozone.safelink.defs#event. Omitting
+     `source` lets Ozone apply its default ("ozone/default"); a rule owned by
+     another source fails with RuleSourceConflict. *)
 
   (** JSON body for [tools.ozone.safelink.addRule]. *)
-  let add_safelink_rule_body ~url ~pattern ~action ~reason ?comment ?created_by
-      () : Yojson.Safe.t =
+  let add_safelink_rule_body ~url ~pattern ~action ~reason ?source ?comment
+      ?created_by () : Yojson.Safe.t =
     `Assoc
       (("url", `String url)
        :: ("pattern", `String pattern)
        :: ("action", `String action)
        :: ("reason", `String reason)
-       ::
-       (match comment with Some c -> [ ("comment", `String c) ] | None -> [])
+       :: (match source with Some s -> [ ("source", `String s) ] | None -> [])
+      @ (match comment with Some c -> [ ("comment", `String c) ] | None -> [])
       @
       match created_by with
       | Some d -> [ ("createdBy", `String d) ]
       | None -> [])
 
   (** JSON body for [tools.ozone.safelink.updateRule]. *)
-  let update_safelink_rule_body ~url ~pattern ~action ~reason ?comment
+  let update_safelink_rule_body ~url ~pattern ~action ~reason ?source ?comment
       ?created_by () : Yojson.Safe.t =
-    add_safelink_rule_body ~url ~pattern ~action ~reason ?comment ?created_by ()
+    add_safelink_rule_body ~url ~pattern ~action ~reason ?source ?comment
+      ?created_by ()
 
   (** JSON body for [tools.ozone.safelink.removeRule]. *)
-  let remove_safelink_rule_body ~url ~pattern ?comment ?created_by () :
+  let remove_safelink_rule_body ~url ~pattern ?source ?comment ?created_by () :
       Yojson.Safe.t =
     `Assoc
       (("url", `String url)
        :: ("pattern", `String pattern)
-       ::
-       (match comment with Some c -> [ ("comment", `String c) ] | None -> [])
+       :: (match source with Some s -> [ ("source", `String s) ] | None -> [])
+      @ (match comment with Some c -> [ ("comment", `String c) ] | None -> [])
       @
       match created_by with
       | Some d -> [ ("createdBy", `String d) ]
@@ -1673,6 +1869,7 @@ module Ozone = struct
     pattern : string option;
     action : string option;
     reason : string option;
+    source : string option;
     created_by : string;
     created_at : string;
     comment : string option;
@@ -1695,6 +1892,7 @@ module Ozone = struct
         | None -> Client.string_opt json "patternType");
       action = Client.string_opt json "action";
       reason = Client.string_opt json "reason";
+      source = Client.string_opt json "source";
       created_by = Client.string_member json "createdBy";
       created_at = Client.string_member json "createdAt";
       comment = Client.string_opt json "comment";
@@ -1709,32 +1907,74 @@ module Ozone = struct
 
   (** Add a URL rule via [tools.ozone.safelink.addRule]. *)
   let add_safelink_rule (s : Session.session) ~proxy ~url ~pattern ~action
-      ~reason ?comment ?created_by () : safelink_event =
+      ~reason ?source ?comment ?created_by () : safelink_event =
     Client.post_json ~session:s ~extra:(proxy_headers proxy)
       "tools.ozone.safelink.addRule"
       (Yojson.Safe.to_string
-         (add_safelink_rule_body ~url ~pattern ~action ~reason ?comment
+         (add_safelink_rule_body ~url ~pattern ~action ~reason ?source ?comment
             ?created_by ()))
     |> parse_safelink_event
 
   (** Update a URL rule via [tools.ozone.safelink.updateRule]. *)
   let update_safelink_rule (s : Session.session) ~proxy ~url ~pattern ~action
-      ~reason ?comment ?created_by () : safelink_event =
+      ~reason ?source ?comment ?created_by () : safelink_event =
     Client.post_json ~session:s ~extra:(proxy_headers proxy)
       "tools.ozone.safelink.updateRule"
       (Yojson.Safe.to_string
-         (update_safelink_rule_body ~url ~pattern ~action ~reason ?comment
-            ?created_by ()))
+         (update_safelink_rule_body ~url ~pattern ~action ~reason ?source
+            ?comment ?created_by ()))
     |> parse_safelink_event
 
   (** Remove a URL rule via [tools.ozone.safelink.removeRule]. *)
-  let remove_safelink_rule (s : Session.session) ~proxy ~url ~pattern ?comment
-      ?created_by () : safelink_event =
+  let remove_safelink_rule (s : Session.session) ~proxy ~url ~pattern ?source
+      ?comment ?created_by () : safelink_event =
     Client.post_json ~session:s ~extra:(proxy_headers proxy)
       "tools.ozone.safelink.removeRule"
       (Yojson.Safe.to_string
-         (remove_safelink_rule_body ~url ~pattern ?comment ?created_by ()))
+         (remove_safelink_rule_body ~url ~pattern ?source ?comment ?created_by
+            ()))
     |> parse_safelink_event
+
+  type safelink_sync_result = {
+    added : int;
+    updated : int;
+    removed : int;
+    events : int;
+  }
+
+  let parse_safelink_sync_result json : safelink_sync_result =
+    {
+      added = Client.int_member json "added";
+      updated = Client.int_member json "updated";
+      removed = Client.int_member json "removed";
+      events = Client.int_member json "events";
+    }
+
+  (** [tools.ozone.safelink.syncSource#sourceRule] item ([url] / [pattern] /
+      [action] / [reason]). *)
+  let safelink_source_rule ~url ~pattern ~action ~reason : Yojson.Safe.t =
+    `Assoc
+      [
+        ("url", `String url);
+        ("pattern", `String pattern);
+        ("action", `String action);
+        ("reason", `String reason);
+      ]
+
+  (** JSON body for [tools.ozone.safelink.syncSource]. [rules] are
+      [safelink_source_rule] values. *)
+  let sync_safelink_source_body ~source ~rules : Yojson.Safe.t =
+    `Assoc [ ("source", `String source); ("rules", `List rules) ]
+
+  (** Replace every stored rule of [source] with the complete snapshot
+      [rules] via [tools.ozone.safelink.syncSource]. Rules owned by other
+      sources are left unchanged. *)
+  let sync_safelink_source (s : Session.session) ~proxy ~source ~rules () :
+      safelink_sync_result =
+    Client.post_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.safelink.syncSource"
+      (Yojson.Safe.to_string (sync_safelink_source_body ~source ~rules))
+    |> parse_safelink_sync_result
 
   (** JSON body for [tools.ozone.safelink.queryEvents]. *)
   let query_safelink_events_body ?cursor ?limit ?(urls = []) ?pattern_type
@@ -2016,11 +2256,25 @@ module Ozone = struct
 
   type queue_stats = {
     pending_count : int option;
+    closure_target_overdue_count : int option;
+    closure_target_met_count : int option;
+    closure_target_missed_count : int option;
+    closure_target_met_rate : int option;
+    closed_count : int option;
     actioned_count : int option;
+    acknowledged_count : int option;
     escalated_count : int option;
     inbound_count : int option;
+    label_action_count : int option;
+    tag_action_count : int option;
+    takedown_action_count : int option;
+    aht_duration_sec : int option;
+    aht_sample_count : int option;
+    resolution_duration_sec : int option;
+    resolution_sample_count : int option;
     action_rate : int option;
     avg_handling_time_sec : int option;
+    avg_resolution_time_sec : int option;
     last_updated : string option;
   }
 
@@ -2030,14 +2284,18 @@ module Ozone = struct
     subject_types : string list;
     collection : string option;
     report_types : string list;
+    reporter_tags : string list;
+    account_tags : string list;
     description : string option;
     recommended_policies : string list;
+    recommended_labels : string list;
     created_by : string option;
     created_at : string option;
     updated_at : string option;
     enabled : bool option;
     deleted_at : string option;
     stats : queue_stats option;
+    strict_access : bool option;
     original : Yojson.Safe.t;
   }
 
@@ -2065,11 +2323,27 @@ module Ozone = struct
   let parse_queue_stats json : queue_stats =
     {
       pending_count = Client.int_opt json "pendingCount";
+      closure_target_overdue_count =
+        Client.int_opt json "closureTargetOverdueCount";
+      closure_target_met_count = Client.int_opt json "closureTargetMetCount";
+      closure_target_missed_count =
+        Client.int_opt json "closureTargetMissedCount";
+      closure_target_met_rate = Client.int_opt json "closureTargetMetRate";
+      closed_count = Client.int_opt json "closedCount";
       actioned_count = Client.int_opt json "actionedCount";
+      acknowledged_count = Client.int_opt json "acknowledgedCount";
       escalated_count = Client.int_opt json "escalatedCount";
       inbound_count = Client.int_opt json "inboundCount";
+      label_action_count = Client.int_opt json "labelActionCount";
+      tag_action_count = Client.int_opt json "tagActionCount";
+      takedown_action_count = Client.int_opt json "takedownActionCount";
+      aht_duration_sec = Client.int_opt json "ahtDurationSec";
+      aht_sample_count = Client.int_opt json "ahtSampleCount";
+      resolution_duration_sec = Client.int_opt json "resolutionDurationSec";
+      resolution_sample_count = Client.int_opt json "resolutionSampleCount";
       action_rate = Client.int_opt json "actionRate";
       avg_handling_time_sec = Client.int_opt json "avgHandlingTimeSec";
+      avg_resolution_time_sec = Client.int_opt json "avgResolutionTimeSec";
       last_updated = Client.string_opt json "lastUpdated";
     }
 
@@ -2080,8 +2354,11 @@ module Ozone = struct
       subject_types = string_list json "subjectTypes";
       collection = Client.string_opt json "collection";
       report_types = string_list json "reportTypes";
+      reporter_tags = string_list json "reporterTags";
+      account_tags = string_list json "accountTags";
       description = Client.string_opt json "description";
       recommended_policies = string_list json "recommendedPolicies";
+      recommended_labels = string_list json "recommendedLabels";
       created_by = Client.string_opt json "createdBy";
       created_at = Client.string_opt json "createdAt";
       updated_at = Client.string_opt json "updatedAt";
@@ -2091,6 +2368,7 @@ module Ozone = struct
         (match Yojson.Safe.Util.member "stats" json with
         | `Assoc _ as s -> Some (parse_queue_stats s)
         | _ -> None);
+      strict_access = Client.bool_opt json "strictAccess";
       original = json;
     }
 
@@ -2142,37 +2420,45 @@ module Ozone = struct
       unmatched = Client.int_member json "unmatched";
     }
 
-  (** JSON body for [tools.ozone.queue.createQueue]. *)
-  let create_queue_body ~name ?(subject_types = []) ?collection
-      ?(report_types = []) ?description ?(recommended_policies = []) () :
-      Yojson.Safe.t =
-    `Assoc
-      (("name", `String name)
-       ::
-       (match subject_types with
-       | [] -> []
-       | xs -> [ ("subjectTypes", json_strings xs) ])
-      @ opt_json_str "collection" collection
-      @ (match report_types with
-        | [] -> []
-        | xs -> [ ("reportTypes", json_strings xs) ])
-      @ opt_json_str "description" description
-      @
-      match recommended_policies with
-      | [] -> []
-      | xs -> [ ("recommendedPolicies", json_strings xs) ])
+  let nonempty_strings key = function
+    | [] -> []
+    | xs -> [ (key, json_strings xs) ]
 
-  (** JSON body for [tools.ozone.queue.updateQueue]. *)
+  (** JSON body for [tools.ozone.queue.createQueue]. Optional
+      [reporter_tags] / [account_tags] (match any listed tag on the
+      reporter / reported account), [recommended_labels], and
+      [strict_access]; empty lists are omitted. *)
+  let create_queue_body ~name ?(subject_types = []) ?collection
+      ?(report_types = []) ?(reporter_tags = []) ?(account_tags = [])
+      ?description ?(recommended_policies = []) ?(recommended_labels = [])
+      ?strict_access () : Yojson.Safe.t =
+    `Assoc
+      ((("name", `String name) :: nonempty_strings "subjectTypes" subject_types)
+      @ opt_json_str "collection" collection
+      @ nonempty_strings "reportTypes" report_types
+      @ nonempty_strings "reporterTags" reporter_tags
+      @ nonempty_strings "accountTags" account_tags
+      @ opt_json_str "description" description
+      @ nonempty_strings "recommendedPolicies" recommended_policies
+      @ nonempty_strings "recommendedLabels" recommended_labels
+      @ opt_json_bool "strictAccess" strict_access)
+
+  (** JSON body for [tools.ozone.queue.updateQueue]. [Some []] for
+      [recommended_policies] / [recommended_labels] sends an empty list. *)
   let update_queue_body ~queue_id ?name ?enabled ?description
-      ?recommended_policies () : Yojson.Safe.t =
+      ?recommended_policies ?recommended_labels ?strict_access () :
+      Yojson.Safe.t =
     `Assoc
       ((("queueId", `Int queue_id) :: opt_json_str "name" name)
       @ opt_json_bool "enabled" enabled
       @ opt_json_str "description" description
-      @
-      match recommended_policies with
-      | Some xs -> [ ("recommendedPolicies", json_strings xs) ]
-      | None -> [])
+      @ (match recommended_policies with
+        | Some xs -> [ ("recommendedPolicies", json_strings xs) ]
+        | None -> [])
+      @ (match recommended_labels with
+        | Some xs -> [ ("recommendedLabels", json_strings xs) ]
+        | None -> [])
+      @ opt_json_bool "strictAccess" strict_access)
 
   (** JSON body for [tools.ozone.queue.deleteQueue]. *)
   let delete_queue_body ~queue_id ?migrate_to_queue_id () : Yojson.Safe.t =
@@ -2193,24 +2479,31 @@ module Ozone = struct
       @ Client.opt_pair "cursor" cursor)
     |> parse_queues
 
-  (** Create a queue via [tools.ozone.queue.createQueue]. *)
+  (** Create a queue via [tools.ozone.queue.createQueue]. Ozone answers
+      [InvalidRecommendedPolicies] or [ConflictingQueue] for a bad or
+      overlapping configuration. *)
   let create_queue (s : Session.session) ~proxy ~name ?subject_types ?collection
-      ?report_types ?description ?recommended_policies () : queue_view =
+      ?report_types ?reporter_tags ?account_tags ?description
+      ?recommended_policies ?recommended_labels ?strict_access () : queue_view =
     Client.post_json ~session:s ~extra:(proxy_headers proxy)
       "tools.ozone.queue.createQueue"
       (Yojson.Safe.to_string
          (create_queue_body ~name ?subject_types ?collection ?report_types
-            ?description ?recommended_policies ()))
+            ?reporter_tags ?account_tags ?description ?recommended_policies
+            ?recommended_labels ?strict_access ()))
     |> parse_queue_result
 
-  (** Update queue [queue_id] via [tools.ozone.queue.updateQueue]. *)
+  (** Update queue [queue_id] via [tools.ozone.queue.updateQueue]. Ozone
+      answers [InvalidRecommendedPolicies] or [ConflictingQueue] (the
+      update would overlap another queue). *)
   let update_queue (s : Session.session) ~proxy ~queue_id ?name ?enabled
-      ?description ?recommended_policies () : queue_view =
+      ?description ?recommended_policies ?recommended_labels ?strict_access () :
+      queue_view =
     Client.post_json ~session:s ~extra:(proxy_headers proxy)
       "tools.ozone.queue.updateQueue"
       (Yojson.Safe.to_string
          (update_queue_body ~queue_id ?name ?enabled ?description
-            ?recommended_policies ()))
+            ?recommended_policies ?recommended_labels ?strict_access ()))
     |> parse_queue_result
 
   (** Delete queue [queue_id] via [tools.ozone.queue.deleteQueue]. *)
@@ -2278,9 +2571,15 @@ module Ozone = struct
          (route_reports_body ~start_report_id ~end_report_id))
     |> parse_route_reports_result
 
+  type unassignment = {
+    previous_status : string option;
+    next_status : string option;
+  }
+
   type report_activity =
     [ `Queue of string option
     | `Assignment of string option
+    | `Unassignment of unassignment
     | `Escalation of string option
     | `Close of string option
     | `Reopen of string option
@@ -2299,6 +2598,11 @@ module Ozone = struct
     status : string;
     subject : Yojson.Safe.t;
     report_type : string;
+    priority_level : string option;
+    priority_score : int option;
+    priority_target_minutes : int option;
+    resolution_time_sec : int option;
+    priority_target_met : bool option;
     reported_by : string option;
     comment : string option;
     created_at : string option;
@@ -2334,14 +2638,30 @@ module Ozone = struct
     activities : report_activity_view list;
   }
 
+  (* liveStats and historicalStats share this record; [date] /
+     [computed_at] are historical-only, [last_updated] is live-only. *)
   type report_stats = {
     date : string option;
     pending_count : int option;
+    closure_target_overdue_count : int option;
+    closure_target_met_count : int option;
+    closure_target_missed_count : int option;
+    closure_target_met_rate : int option;
+    closed_count : int option;
     actioned_count : int option;
+    acknowledged_count : int option;
     escalated_count : int option;
     inbound_count : int option;
+    label_action_count : int option;
+    tag_action_count : int option;
+    takedown_action_count : int option;
+    aht_duration_sec : int option;
+    aht_sample_count : int option;
+    resolution_duration_sec : int option;
+    resolution_sample_count : int option;
     action_rate : int option;
     avg_handling_time_sec : int option;
+    avg_resolution_time_sec : int option;
     last_updated : string option;
     computed_at : string option;
     original : Yojson.Safe.t;
@@ -2368,7 +2688,15 @@ module Ozone = struct
   let parse_report_activity json : report_activity =
     let t = type_name json in
     let previous = Client.string_opt json "previousStatus" in
+    (* unassignmentActivity is tested before assignmentActivity, which is a
+       suffix of it. *)
     if ends_with "queueActivity" t then `Queue previous
+    else if ends_with "unassignmentActivity" t then
+      `Unassignment
+        {
+          previous_status = previous;
+          next_status = Client.string_opt json "nextStatus";
+        }
     else if ends_with "assignmentActivity" t then `Assignment previous
     else if ends_with "escalationActivity" t then `Escalation previous
     else if ends_with "closeActivity" t then `Close previous
@@ -2390,6 +2718,11 @@ module Ozone = struct
       status = Client.string_member json "status";
       subject = Yojson.Safe.Util.member "subject" json;
       report_type = Client.string_member json "reportType";
+      priority_level = Client.string_opt json "priorityLevel";
+      priority_score = Client.int_opt json "priorityScore";
+      priority_target_minutes = Client.int_opt json "priorityTargetMinutes";
+      resolution_time_sec = Client.int_opt json "resolutionTimeSec";
+      priority_target_met = Client.bool_opt json "priorityTargetMet";
       reported_by = Client.string_opt json "reportedBy";
       comment = Client.string_opt json "comment";
       created_at = Client.string_opt json "createdAt";
@@ -2459,11 +2792,27 @@ module Ozone = struct
     {
       date = Client.string_opt json "date";
       pending_count = Client.int_opt json "pendingCount";
+      closure_target_overdue_count =
+        Client.int_opt json "closureTargetOverdueCount";
+      closure_target_met_count = Client.int_opt json "closureTargetMetCount";
+      closure_target_missed_count =
+        Client.int_opt json "closureTargetMissedCount";
+      closure_target_met_rate = Client.int_opt json "closureTargetMetRate";
+      closed_count = Client.int_opt json "closedCount";
       actioned_count = Client.int_opt json "actionedCount";
+      acknowledged_count = Client.int_opt json "acknowledgedCount";
       escalated_count = Client.int_opt json "escalatedCount";
       inbound_count = Client.int_opt json "inboundCount";
+      label_action_count = Client.int_opt json "labelActionCount";
+      tag_action_count = Client.int_opt json "tagActionCount";
+      takedown_action_count = Client.int_opt json "takedownActionCount";
+      aht_duration_sec = Client.int_opt json "ahtDurationSec";
+      aht_sample_count = Client.int_opt json "ahtSampleCount";
+      resolution_duration_sec = Client.int_opt json "resolutionDurationSec";
+      resolution_sample_count = Client.int_opt json "resolutionSampleCount";
       action_rate = Client.int_opt json "actionRate";
       avg_handling_time_sec = Client.int_opt json "avgHandlingTimeSec";
+      avg_resolution_time_sec = Client.int_opt json "avgResolutionTimeSec";
       last_updated = Client.string_opt json "lastUpdated";
       computed_at = Client.string_opt json "computedAt";
       original = json;
@@ -2515,34 +2864,43 @@ module Ozone = struct
   let note_activity () = activity_json "noteActivity" ()
 
   (** Encode a parsed [report_activity] union. [`Unknown] reuses
-      [.original]. Does not invent leftover unused fields. *)
+      [.original]. Does not invent leftover unused fields.
+      [`Unassignment] ([tools.ozone.report.defs#unassignmentActivity]) is
+      output-only: [tools.ozone.report.createActivity] does not accept it. *)
   let report_activity_to_json (a : report_activity) : Yojson.Safe.t =
     match a with
     | `Queue prev -> queue_activity ?previous_status:prev ()
     | `Assignment prev -> assignment_activity ?previous_status:prev ()
+    | `Unassignment u ->
+        `Assoc
+          (("$type", `String "tools.ozone.report.defs#unassignmentActivity")
+           :: opt_json_str "previousStatus" u.previous_status
+          @ opt_json_str "nextStatus" u.next_status)
     | `Escalation prev -> escalation_activity ?previous_status:prev ()
     | `Close prev -> close_activity ?previous_status:prev ()
     | `Reopen prev -> reopen_activity ?previous_status:prev ()
     | `Note -> note_activity ()
     | `Unknown u -> u.original
 
-  (** JSON body for [tools.ozone.report.createActivity]. *)
+  (** JSON body for [tools.ozone.report.createActivity]. Optional [meta]
+      is free-form JSON (lifecycle / resolution fields are set by Ozone). *)
   let create_activity_body ~activity ?report_id ?event_id ?internal_note
-      ?public_note ?is_automated () : Yojson.Safe.t =
+      ?public_note ?is_automated ?meta () : Yojson.Safe.t =
     `Assoc
       ((("activity", activity) :: opt_json_int "reportId" report_id)
       @ opt_json_int "eventId" event_id
       @ opt_json_str "internalNote" internal_note
       @ opt_json_str "publicNote" public_note
-      @ opt_json_bool "isAutomated" is_automated)
+      @ opt_json_bool "isAutomated" is_automated
+      @ match meta with Some m -> [ ("meta", m) ] | None -> [])
 
   (** Typed body for [tools.ozone.report.createActivity] (same extras as
       [create_activity_body]; [activity] is the parsed union). *)
   let create_activity_typed_body ~activity ?report_id ?event_id ?internal_note
-      ?public_note ?is_automated () : Yojson.Safe.t =
+      ?public_note ?is_automated ?meta () : Yojson.Safe.t =
     create_activity_body
       ~activity:(report_activity_to_json activity)
-      ?report_id ?event_id ?internal_note ?public_note ?is_automated ()
+      ?report_id ?event_id ?internal_note ?public_note ?is_automated ?meta ()
 
   (** Query-string pairs for [tools.ozone.report.queryReports]. Currently
       sent fields only: required [status], optional [queueId] /
@@ -2633,23 +2991,23 @@ module Ozone = struct
 
   (** Record activity via [tools.ozone.report.createActivity]. *)
   let create_activity (s : Session.session) ~proxy ~activity ?report_id
-      ?event_id ?internal_note ?public_note ?is_automated () :
+      ?event_id ?internal_note ?public_note ?is_automated ?meta () :
       report_activity_view =
     Client.post_json ~session:s ~extra:(proxy_headers proxy)
       "tools.ozone.report.createActivity"
       (Yojson.Safe.to_string
          (create_activity_body ~activity ?report_id ?event_id ?internal_note
-            ?public_note ?is_automated ()))
+            ?public_note ?is_automated ?meta ()))
     |> parse_activity_result
 
   (** Record typed activity via [tools.ozone.report.createActivity].
       [activity] is the parsed union. *)
   let create_activity_typed (s : Session.session) ~proxy ~activity ?report_id
-      ?event_id ?internal_note ?public_note ?is_automated () :
+      ?event_id ?internal_note ?public_note ?is_automated ?meta () :
       report_activity_view =
     create_activity s ~proxy
       ~activity:(report_activity_to_json activity)
-      ?report_id ?event_id ?internal_note ?public_note ?is_automated ()
+      ?report_id ?event_id ?internal_note ?public_note ?is_automated ?meta ()
 
   (** Activities for [report_id] via [tools.ozone.report.listActivities]. *)
   let list_activities (s : Session.session) ~proxy ~report_id ?limit ?cursor ()
@@ -2709,26 +3067,39 @@ module Ozone = struct
          (Yojson.Safe.to_string
             (refresh_stats_body ~start_date ~end_date ?queue_ids ())))
 
-  (** JSON body for [tools.ozone.report.closeReports]. *)
-  let close_reports_body ~subject ?(report_types = []) ?internal_note
-      ?is_automated () : Yojson.Safe.t =
+  (** JSON body for [tools.ozone.report.closeReports]. Optional
+      [include_all_owned] (account DID subjects: also close reports on the
+      account's records, messages, and conversations), [report_id] (one
+      explicitly targeted report), [excluded_report_types],
+      [action_event_id] (existing moderation event to link), and free-form
+      [meta]. Empty lists are omitted. *)
+  let close_reports_body ~subject ?include_all_owned ?report_id
+      ?(report_types = []) ?(excluded_report_types = []) ?action_event_id
+      ?internal_note ?is_automated ?meta () : Yojson.Safe.t =
     `Assoc
       (("subject", `String subject)
-       ::
-       (match report_types with
-       | [] -> []
-       | xs -> [ ("reportTypes", json_strings xs) ])
+       :: opt_json_bool "includeAllOwned" include_all_owned
+      @ opt_json_int "reportId" report_id
+      @ nonempty_strings "reportTypes" report_types
+      @ nonempty_strings "excludedReportTypes" excluded_report_types
+      @ opt_json_int "actionEventId" action_event_id
       @ opt_json_str "internalNote" internal_note
-      @ opt_json_bool "isAutomated" is_automated)
+      @ opt_json_bool "isAutomated" is_automated
+      @ match meta with Some m -> [ ("meta", m) ] | None -> [])
 
-  (** Close reports for [subject] via [tools.ozone.report.closeReports]. *)
-  let close_reports (s : Session.session) ~proxy ~subject ?(report_types = [])
-      ?internal_note ?is_automated () : close_reports_result =
+  (** Close eligible reports for [subject] via
+      [tools.ozone.report.closeReports]. Assigned and escalated reports are
+      skipped unless targeted by [report_id]. *)
+  let close_reports (s : Session.session) ~proxy ~subject ?include_all_owned
+      ?report_id ?(report_types = []) ?(excluded_report_types = [])
+      ?action_event_id ?internal_note ?is_automated ?meta () :
+      close_reports_result =
     Client.post_json ~session:s ~extra:(proxy_headers proxy)
       "tools.ozone.report.closeReports"
       (Yojson.Safe.to_string
-         (close_reports_body ~subject ~report_types ?internal_note ?is_automated
-            ()))
+         (close_reports_body ~subject ?include_all_owned ?report_id
+            ~report_types ~excluded_report_types ?action_event_id ?internal_note
+            ?is_automated ?meta ()))
     |> parse_close_reports_result
 
   (** Live report stats via [tools.ozone.report.getLiveStats]. *)
@@ -2755,4 +3126,824 @@ module Ozone = struct
       @ Client.opt_int "limit" limit
       @ Client.opt_pair "cursor" cursor)
     |> parse_historical_stats
+
+  type report_type_stats = { report_type : string; inbound_count : int }
+
+  type report_type_breakdown = {
+    total_count : int;
+    stats : report_type_stats list;
+  }
+
+  type stat_group_details = {
+    computed_at : string;
+    start_date : string;
+    end_date : string;
+    report_type_breakdown : report_type_breakdown;
+    original : Yojson.Safe.t;
+  }
+
+  let parse_report_type_stats json : report_type_stats =
+    {
+      report_type = Client.string_member json "reportType";
+      inbound_count = Client.int_member json "inboundCount";
+    }
+
+  let parse_report_type_breakdown json : report_type_breakdown =
+    {
+      total_count = Client.int_member json "totalCount";
+      stats = List.map parse_report_type_stats (Client.list_member json "stats");
+    }
+
+  let parse_stat_group_details json : stat_group_details =
+    {
+      computed_at = Client.string_member json "computedAt";
+      start_date = Client.string_member json "startDate";
+      end_date = Client.string_member json "endDate";
+      report_type_breakdown =
+        parse_report_type_breakdown (assoc_member json "reportTypeBreakdown");
+      original = json;
+    }
+
+  (** Query-string pairs for [tools.ozone.report.getStatGroupDetails].
+      [queue_id] [-1] selects unqueued reports; omit every selector for the
+      aggregate group. *)
+  let get_stat_group_details_body ?queue_id ?moderator_did ?(report_types = [])
+      ?start_date ?end_date () : (string * string) list =
+    Client.opt_int "queueId" queue_id
+    @ Client.opt_pair "moderatorDid" moderator_did
+    @ Client.repeat_param "reportTypes" report_types
+    @ Client.opt_pair "startDate" start_date
+    @ Client.opt_pair "endDate" end_date
+
+  (** Inbound reports by reason for one stat group via
+      [tools.ozone.report.getStatGroupDetails] (range at most 120 UTC
+      days; Ozone answers [QueueNotFound] for an unknown queue). *)
+  let get_stat_group_details (s : Session.session) ~proxy ?queue_id
+      ?moderator_did ?(report_types = []) ?start_date ?end_date () :
+      stat_group_details =
+    Client.get_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.report.getStatGroupDetails"
+      (get_stat_group_details_body ?queue_id ?moderator_did ~report_types
+         ?start_date ?end_date ())
+    |> parse_stat_group_details
+
+  type moderator_activity_row = {
+    source : string;
+    id : int;
+    created_at : string;
+    created_by : string;
+    type_ : string;
+    subject : string option;
+    report_id : int option;
+    action_event_id : int option;
+    event : mod_event option;
+    activity : report_activity_view option;
+    original : Yojson.Safe.t;
+  }
+
+  type moderator_activity = {
+    cursor : string option;
+    rows : moderator_activity_row list;
+  }
+
+  let parse_moderator_activity_row json : moderator_activity_row =
+    {
+      source = Client.string_member json "source";
+      id = Client.int_member json "id";
+      created_at = Client.string_member json "createdAt";
+      created_by = Client.string_member json "createdBy";
+      type_ = Client.string_member json "type";
+      subject = Client.string_opt json "subject";
+      report_id = Client.int_opt json "reportId";
+      action_event_id = Client.int_opt json "actionEventId";
+      event = assoc_opt parse_mod_event json "event";
+      activity = assoc_opt parse_report_activity_view json "activity";
+      original = json;
+    }
+
+  let parse_moderator_activity json : moderator_activity =
+    {
+      cursor = Client.string_opt json "cursor";
+      rows =
+        List.map parse_moderator_activity_row (Client.list_member json "rows");
+    }
+
+  (** Query-string pairs for [tools.ozone.report.queryModeratorActivity]:
+      required [moderator] / [createdAfter] (inclusive) / [createdBefore]
+      (exclusive), optional repeated [types], [limit], [cursor]. *)
+  let query_moderator_activity_body ~moderator ~created_after ~created_before
+      ?(types = []) ?limit ?cursor () : (string * string) list =
+    [
+      ("moderator", moderator);
+      ("createdAfter", created_after);
+      ("createdBefore", created_before);
+    ]
+    @ Client.repeat_param "types" types
+    @ Client.opt_int "limit" limit
+    @ Client.opt_pair "cursor" cursor
+
+  (** One moderator's events and report activities in one chronological
+      history via [tools.ozone.report.queryModeratorActivity]. Each row's
+      [source] is ["event"] ([event] set) or ["activity"] ([activity]
+      set). *)
+  let query_moderator_activity (s : Session.session) ~proxy ~moderator
+      ~created_after ~created_before ?(types = []) ?limit ?cursor () :
+      moderator_activity =
+    Client.get_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.report.queryModeratorActivity"
+      (query_moderator_activity_body ~moderator ~created_after ~created_before
+         ~types ?limit ?cursor ())
+    |> parse_moderator_activity
+
+  (* tools.ozone.inbox.*: a reporter's or actioned account's view of one
+     moderation service. End-user sessions call it through their PDS with
+     [atproto-proxy] = [did#atproto_labeler] ([labeler_proxy]). Staff may
+     pass [did] to preview another account. claimPushNotifications /
+     ackPushNotifications / getPushPreference are for the operator's push
+     delivery worker; this package is a client and hosts no push backend. *)
+
+  type inbox_enforcement = {
+    state : string;
+    scope : string option;
+    expires_at : string option;
+    labels : string list;
+  }
+
+  type inbox_appeal = {
+    state : string;
+    appealed_at : string option;
+    resolved_at : string option;
+    outcome : string option;
+    appealed_action : string option;
+    resolution_action : string option;
+    appealable_until : string option;
+  }
+
+  type inbox_policy = { key : string; display_name : string; link : string }
+
+  type inbox_action = {
+    id : int;
+    type_ : string;
+    scope : string option;
+    created_at : string;
+    reversed_at : string option;
+    expires_at : string option;
+    labels : string list;
+    policies : inbox_policy list;
+  }
+
+  type inbox_subject_view = {
+    src : string;
+    subject : subject;
+    enforcement : inbox_enforcement;
+    appeal : inbox_appeal option;
+    available_actions : string list;
+    latest_action : inbox_action option;
+    action_count : int option;
+    created_at : string;
+    updated_at : string;
+    is_read : bool;
+    original : Yojson.Safe.t;
+  }
+
+  type inbox_subjects = {
+    cursor : string option;
+    subjects : inbox_subject_view list;
+  }
+
+  type inbox_account_preview = {
+    handle : string option;
+    profile : Yojson.Safe.t option;
+  }
+
+  type inbox_reports_summary = {
+    reason_types : string list;
+    first_reported_on : string;
+    last_reported_on : string;
+  }
+
+  type inbox_subject_detail = {
+    src : string;
+    is_read : bool;
+    subject : subject;
+    record : Yojson.Safe.t option;
+    account : inbox_account_preview option;
+    enforcement : inbox_enforcement;
+    appeal : inbox_appeal option;
+    available_actions : string list;
+    actions : inbox_action list;
+    cursor : string option;
+    reports : inbox_reports_summary option;
+    created_at : string;
+    updated_at : string;
+    original : Yojson.Safe.t;
+  }
+
+  type inbox_report_ref = {
+    report_id : int;
+    subject : subject option;
+    status : string option;
+  }
+
+  type inbox_subject_ref = {
+    subject : subject;
+    appeal_outcome : string option;
+    action_type : string option;
+    action_id : int option;
+  }
+
+  type inbox_standing_ref = {
+    standing : string;
+    previous_standing : string option;
+  }
+
+  type inbox_target =
+    [ `Report_ref of inbox_report_ref
+    | `Subject_ref of inbox_subject_ref
+    | `Standing_ref of inbox_standing_ref
+    | `Unknown of Yojson.Safe.t ]
+
+  type inbox_notification = {
+    id : int;
+    reason : string;
+    target : inbox_target;
+    is_read : bool;
+    created_at : string;
+    original : Yojson.Safe.t;
+  }
+
+  type inbox_notifications = {
+    cursor : string option;
+    notifications : inbox_notification list;
+  }
+
+  type inbox_notification_preferences = {
+    reports : bool;
+    account : bool;
+    labels : bool;
+  }
+
+  type inbox_account_status = {
+    src : string;
+    standing : string;
+    has_active_strikes : bool option;
+    enforcement : inbox_enforcement option;
+    updated_at : string;
+    expires_at : string option;
+    original : Yojson.Safe.t;
+  }
+
+  type inbox_report_account_status = {
+    enforcement : string;
+    hosting : string option;
+  }
+
+  type inbox_report_record_status = { takendown : bool; deleted : bool option }
+
+  (* One record for getReport#reportView and listReports#reportView:
+     [is_read] / [last_action_taken] / [scope] come from listReports;
+     [record] / [account_status] / [subject_status] from getReport. *)
+  type inbox_report_view = {
+    src : string;
+    id : int;
+    is_read : bool option;
+    reason_type : string;
+    reason : string option;
+    last_action_taken : string option;
+    scope : string option;
+    subject : subject;
+    record : Yojson.Safe.t option;
+    account_status : inbox_report_account_status option;
+    subject_status : inbox_report_record_status option;
+    status : string;
+    created_at : string;
+    updated_at : string;
+    original : Yojson.Safe.t;
+  }
+
+  type inbox_reports = {
+    cursor : string option;
+    reports : inbox_report_view list;
+  }
+
+  type inbox_resolution = {
+    outcome : string;
+    action_taken : string option;
+    scope : string option;
+    resolved_at : string;
+  }
+
+  type inbox_report = {
+    report : inbox_report_view;
+    resolution : inbox_resolution option;
+  }
+
+  type inbox_unread_counts = {
+    total : int;
+    reports : int option;
+    subjects : int option;
+    account_status : int option;
+  }
+
+  type inbox_push_item = {
+    id : int;
+    lease_token : string;
+    recipient_did : string;
+    reason : string;
+    category : string;
+    target : inbox_target;
+    suspension_duration_hours : int option;
+    created_at : string;
+    original : Yojson.Safe.t;
+  }
+
+  type inbox_push_claim = {
+    processed : int;
+    expired : int;
+    suppressed : int;
+    notifications : inbox_push_item list;
+  }
+
+  type inbox_appeal_action =
+    [ `Action_ref of int | `Label_ref of string | `Takedown_ref ]
+  (** [tools.ozone.inbox.appealActionedSubject] action union (closed):
+      [actionRef] by moderation action id, [labelRef] by label value, or
+      [takedownRef]. *)
+
+  let parse_inbox_enforcement json : inbox_enforcement =
+    {
+      state = Client.string_member json "state";
+      scope = Client.string_opt json "scope";
+      expires_at = Client.string_opt json "expiresAt";
+      labels = string_list json "labels";
+    }
+
+  let parse_inbox_appeal json : inbox_appeal =
+    {
+      state = Client.string_member json "state";
+      appealed_at = Client.string_opt json "appealedAt";
+      resolved_at = Client.string_opt json "resolvedAt";
+      outcome = Client.string_opt json "outcome";
+      appealed_action = Client.string_opt json "appealedAction";
+      resolution_action = Client.string_opt json "resolutionAction";
+      appealable_until = Client.string_opt json "appealableUntil";
+    }
+
+  let parse_inbox_policy json : inbox_policy =
+    {
+      key = Client.string_member json "key";
+      display_name = Client.string_member json "displayName";
+      link = Client.string_member json "link";
+    }
+
+  let parse_inbox_action json : inbox_action =
+    {
+      id = Client.int_member json "id";
+      type_ = Client.string_member json "type";
+      scope = Client.string_opt json "scope";
+      created_at = Client.string_member json "createdAt";
+      reversed_at = Client.string_opt json "reversedAt";
+      expires_at = Client.string_opt json "expiresAt";
+      labels = string_list json "labels";
+      policies =
+        List.map parse_inbox_policy (Client.list_member json "policies");
+    }
+
+  (** Parse [tools.ozone.inbox.defs#subjectView]. *)
+  let parse_inbox_subject_view json : inbox_subject_view =
+    {
+      src = Client.string_member json "src";
+      subject = subject_member json "subject";
+      enforcement = parse_inbox_enforcement (assoc_member json "enforcement");
+      appeal = assoc_opt parse_inbox_appeal json "appeal";
+      available_actions = string_list json "availableActions";
+      latest_action = assoc_opt parse_inbox_action json "latestAction";
+      action_count = Client.int_opt json "actionCount";
+      created_at = Client.string_member json "createdAt";
+      updated_at = Client.string_member json "updatedAt";
+      is_read = Client.bool_member json "isRead";
+      original = json;
+    }
+
+  let parse_inbox_subjects json : inbox_subjects =
+    {
+      cursor = Client.string_opt json "cursor";
+      subjects =
+        List.map parse_inbox_subject_view (Client.list_member json "subjects");
+    }
+
+  let parse_inbox_account_preview json : inbox_account_preview =
+    {
+      handle = Client.string_opt json "handle";
+      profile = unknown_opt json "profile";
+    }
+
+  let parse_inbox_reports_summary json : inbox_reports_summary =
+    {
+      reason_types = string_list json "reasonTypes";
+      first_reported_on = Client.string_member json "firstReportedOn";
+      last_reported_on = Client.string_member json "lastReportedOn";
+    }
+
+  (** Parse [tools.ozone.inbox.defs#subjectViewDetail]. *)
+  let parse_inbox_subject_detail json : inbox_subject_detail =
+    {
+      src = Client.string_member json "src";
+      is_read = Client.bool_member json "isRead";
+      subject = subject_member json "subject";
+      record = unknown_opt json "record";
+      account = assoc_opt parse_inbox_account_preview json "account";
+      enforcement = parse_inbox_enforcement (assoc_member json "enforcement");
+      appeal = assoc_opt parse_inbox_appeal json "appeal";
+      available_actions = string_list json "availableActions";
+      actions = List.map parse_inbox_action (Client.list_member json "actions");
+      cursor = Client.string_opt json "cursor";
+      reports = assoc_opt parse_inbox_reports_summary json "reports";
+      created_at = Client.string_member json "createdAt";
+      updated_at = Client.string_member json "updatedAt";
+      original = json;
+    }
+
+  let has_member json field =
+    match Yojson.Safe.Util.member field json with `Null -> false | _ -> true
+
+  (** Parse a [tools.ozone.inbox.defs] notification target
+      ([#reportRef] / [#subjectRef] / [#standingRef]); untyped objects are
+      matched by their required field. *)
+  let parse_inbox_target json : inbox_target =
+    match json with
+    | `Assoc _ ->
+        let t = type_name json in
+        if ends_with "#reportRef" t || (t = "" && has_member json "reportId")
+        then
+          `Report_ref
+            {
+              report_id = Client.int_member json "reportId";
+              subject = assoc_opt parse_subject json "subject";
+              status = Client.string_opt json "status";
+            }
+        else if
+          ends_with "#standingRef" t || (t = "" && has_member json "standing")
+        then
+          `Standing_ref
+            {
+              standing = Client.string_member json "standing";
+              previous_standing = Client.string_opt json "previousStanding";
+            }
+        else if
+          ends_with "#subjectRef" t || (t = "" && has_member json "subject")
+        then
+          `Subject_ref
+            {
+              subject = subject_member json "subject";
+              appeal_outcome = Client.string_opt json "appealOutcome";
+              action_type = Client.string_opt json "actionType";
+              action_id = Client.int_opt json "actionId";
+            }
+        else `Unknown json
+    | other -> `Unknown other
+
+  (** Parse [tools.ozone.inbox.defs#notification]. *)
+  let parse_inbox_notification json : inbox_notification =
+    {
+      id = Client.int_member json "id";
+      reason = Client.string_member json "reason";
+      target = parse_inbox_target (Yojson.Safe.Util.member "target" json);
+      is_read = Client.bool_member json "isRead";
+      created_at = Client.string_member json "createdAt";
+      original = json;
+    }
+
+  let parse_inbox_notifications json : inbox_notifications =
+    {
+      cursor = Client.string_opt json "cursor";
+      notifications =
+        List.map parse_inbox_notification
+          (Client.list_member json "notifications");
+    }
+
+  (* Each category defaults to enabled ([true]) when absent. *)
+  let parse_inbox_notification_preferences json : inbox_notification_preferences
+      =
+    let prefs = assoc_member json "preferences" in
+    let flag k = Option.value ~default:true (Client.bool_opt prefs k) in
+    {
+      reports = flag "reports";
+      account = flag "account";
+      labels = flag "labels";
+    }
+
+  let parse_inbox_account_status json : inbox_account_status =
+    {
+      src = Client.string_member json "src";
+      standing = Client.string_member json "standing";
+      has_active_strikes = Client.bool_opt json "hasActiveStrikes";
+      enforcement = assoc_opt parse_inbox_enforcement json "enforcement";
+      updated_at = Client.string_member json "updatedAt";
+      expires_at = Client.string_opt json "expiresAt";
+      original = json;
+    }
+
+  (** Parse getReport#reportView or listReports#reportView. *)
+  let parse_inbox_report_view json : inbox_report_view =
+    {
+      src = Client.string_member json "src";
+      id = Client.int_member json "id";
+      is_read = Client.bool_opt json "isRead";
+      reason_type = Client.string_member json "reasonType";
+      reason = Client.string_opt json "reason";
+      last_action_taken = Client.string_opt json "lastActionTaken";
+      scope = Client.string_opt json "scope";
+      subject = subject_member json "subject";
+      record = unknown_opt json "record";
+      account_status =
+        assoc_opt
+          (fun o : inbox_report_account_status ->
+            {
+              enforcement = Client.string_member o "enforcement";
+              hosting = Client.string_opt o "hosting";
+            })
+          json "accountStatus";
+      subject_status =
+        assoc_opt
+          (fun o : inbox_report_record_status ->
+            {
+              takendown = Client.bool_member o "takendown";
+              deleted = Client.bool_opt o "deleted";
+            })
+          json "subjectStatus";
+      status = Client.string_member json "status";
+      created_at = Client.string_member json "createdAt";
+      updated_at = Client.string_member json "updatedAt";
+      original = json;
+    }
+
+  let parse_inbox_reports json : inbox_reports =
+    {
+      cursor = Client.string_opt json "cursor";
+      reports =
+        List.map parse_inbox_report_view (Client.list_member json "reports");
+    }
+
+  let parse_inbox_report json : inbox_report =
+    {
+      report = parse_inbox_report_view (assoc_member json "report");
+      resolution =
+        assoc_opt
+          (fun o : inbox_resolution ->
+            {
+              outcome = Client.string_member o "outcome";
+              action_taken = Client.string_opt o "actionTaken";
+              scope = Client.string_opt o "scope";
+              resolved_at = Client.string_member o "resolvedAt";
+            })
+          json "resolution";
+    }
+
+  let parse_inbox_unread_counts json : inbox_unread_counts =
+    let c = assoc_member json "unreadCounts" in
+    {
+      total = Client.int_member c "total";
+      reports = Client.int_opt c "reports";
+      subjects = Client.int_opt c "subjects";
+      account_status = Client.int_opt c "accountStatus";
+    }
+
+  let parse_inbox_push_item json : inbox_push_item =
+    {
+      id = Client.int_member json "id";
+      lease_token = Client.string_member json "leaseToken";
+      recipient_did = Client.string_member json "recipientDid";
+      reason = Client.string_member json "reason";
+      category = Client.string_member json "category";
+      target = parse_inbox_target (Yojson.Safe.Util.member "target" json);
+      suspension_duration_hours = Client.int_opt json "suspensionDurationHours";
+      created_at = Client.string_member json "createdAt";
+      original = json;
+    }
+
+  let parse_inbox_push_claim json : inbox_push_claim =
+    {
+      processed = Client.int_member json "processed";
+      expired = Client.int_member json "expired";
+      suppressed = Client.int_member json "suppressed";
+      notifications =
+        List.map parse_inbox_push_item (Client.list_member json "notifications");
+    }
+
+  (** Encode an [inbox_appeal_action] with its
+      [tools.ozone.inbox.appealActionedSubject#...] [$type]. *)
+  let inbox_appeal_action_to_json (a : inbox_appeal_action) : Yojson.Safe.t =
+    let ref_ name fields =
+      `Assoc
+        (("$type", `String ("tools.ozone.inbox.appealActionedSubject#" ^ name))
+        :: fields)
+    in
+    match a with
+    | `Action_ref id -> ref_ "actionRef" [ ("id", `Int id) ]
+    | `Label_ref v -> ref_ "labelRef" [ ("val", `String v) ]
+    | `Takedown_ref -> ref_ "takedownRef" []
+
+  (** JSON body for [tools.ozone.inbox.appealActionedSubject]. [subject] is
+      [repo_ref] / [strong_ref]; optional [action], [reason], and
+      [mod_tool] ([com.atproto.moderation.createReport#modTool]). *)
+  let inbox_appeal_actioned_subject_body ~subject ?action ?reason ?mod_tool () :
+      Yojson.Safe.t =
+    `Assoc
+      ((match action with
+       | Some a -> [ ("action", inbox_appeal_action_to_json a) ]
+       | None -> [])
+      @ (("subject", subject) :: opt_json_str "reason" reason)
+      @
+      match mod_tool with
+      | Some t -> [ ("modTool", mod_tool_to_json t) ]
+      | None -> [])
+
+  (** Appeal a moderation action on the viewer's account or content via
+      [tools.ozone.inbox.appealActionedSubject]. Ozone answers
+      [InvalidAppealSubject], [AlreadyAppealed], [NotAppealable], or
+      [AppealWindowExpired]. *)
+  let inbox_appeal_actioned_subject (s : Session.session) ~proxy ~subject
+      ?action ?reason ?mod_tool () : inbox_subject_view =
+    Client.post_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.inbox.appealActionedSubject"
+      (Yojson.Safe.to_string
+         (inbox_appeal_actioned_subject_body ~subject ?action ?reason ?mod_tool
+            ()))
+    |> parse_inbox_subject_view
+
+  (** Standing of the viewer (or staff-previewed [did]) via
+      [tools.ozone.inbox.getAccountStatus]. *)
+  let inbox_get_account_status (s : Session.session) ~proxy ?did () :
+      inbox_account_status =
+    Client.get_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.inbox.getAccountStatus"
+      (Client.opt_pair "did" did)
+    |> parse_inbox_account_status
+
+  (** One actioned [subject] (DID or AT-URI) with a page of its action
+      history via [tools.ozone.inbox.getActionedSubject]. *)
+  let inbox_get_actioned_subject (s : Session.session) ~proxy ~subject ?did
+      ?limit ?cursor () : inbox_subject_detail =
+    Client.get_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.inbox.getActionedSubject"
+      ((("subject", subject) :: Client.opt_pair "did" did)
+      @ Client.opt_int "limit" limit
+      @ Client.opt_pair "cursor" cursor)
+    |> parse_inbox_subject_detail
+
+  (** Actioned subjects of the viewer via
+      [tools.ozone.inbox.listActionedSubjects] ([filter]: [all] /
+      [pending] / [resolved] / [unread]; [sort_field]: [createdAt] /
+      [updatedAt]). *)
+  let inbox_list_actioned_subjects (s : Session.session) ~proxy ?did ?filter
+      ?sort_field ?sort_direction ?limit ?cursor () : inbox_subjects =
+    Client.get_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.inbox.listActionedSubjects"
+      (Client.opt_pair "did" did
+      @ Client.opt_pair "filter" filter
+      @ Client.opt_pair "sortField" sort_field
+      @ Client.opt_pair "sortDirection" sort_direction
+      @ Client.opt_int "limit" limit
+      @ Client.opt_pair "cursor" cursor)
+    |> parse_inbox_subjects
+
+  (** One report filed by the viewer via [tools.ozone.inbox.getReport]
+      ([resolution] only once resolved). *)
+  let inbox_get_report (s : Session.session) ~proxy ~id ?did () : inbox_report =
+    Client.get_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.inbox.getReport"
+      (("id", string_of_int id) :: Client.opt_pair "did" did)
+    |> parse_inbox_report
+
+  (** Reports filed by the viewer via [tools.ozone.inbox.listReports]. *)
+  let inbox_list_reports (s : Session.session) ~proxy ?did ?filter ?sort_field
+      ?sort_direction ?limit ?cursor () : inbox_reports =
+    Client.get_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.inbox.listReports"
+      (Client.opt_pair "did" did
+      @ Client.opt_pair "filter" filter
+      @ Client.opt_pair "sortField" sort_field
+      @ Client.opt_pair "sortDirection" sort_direction
+      @ Client.opt_int "limit" limit
+      @ Client.opt_pair "cursor" cursor)
+    |> parse_inbox_reports
+
+  (** Query-string pairs for [tools.ozone.inbox.listNotifications]
+      ([section]: [reports] / [subjects] / [accountStatus]; repeated
+      [reasons]). *)
+  let inbox_list_notifications_body ?section ?(reasons = []) ?unread_only ?limit
+      ?cursor ?did () : (string * string) list =
+    Client.opt_pair "section" section
+    @ Client.repeat_param "reasons" reasons
+    @ Client.opt_bool "unreadOnly" unread_only
+    @ Client.opt_int "limit" limit
+    @ Client.opt_pair "cursor" cursor
+    @ Client.opt_pair "did" did
+
+  (** Inbox notifications via [tools.ozone.inbox.listNotifications]. *)
+  let inbox_list_notifications (s : Session.session) ~proxy ?section
+      ?(reasons = []) ?unread_only ?limit ?cursor ?did () : inbox_notifications
+      =
+    Client.get_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.inbox.listNotifications"
+      (inbox_list_notifications_body ?section ~reasons ?unread_only ?limit
+         ?cursor ?did ())
+    |> parse_inbox_notifications
+
+  (** Unread counts via [tools.ozone.inbox.getUnreadCount] (optional
+      [section]). *)
+  let inbox_get_unread_count (s : Session.session) ~proxy ?section ?did () :
+      inbox_unread_counts =
+    Client.get_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.inbox.getUnreadCount"
+      (Client.opt_pair "section" section @ Client.opt_pair "did" did)
+    |> parse_inbox_unread_counts
+
+  (** JSON body for [tools.ozone.inbox.updateSeen] ([sections] non-empty;
+      [seen_at] defaults to server time). *)
+  let inbox_update_seen_body ~sections ?seen_at () : Yojson.Safe.t =
+    `Assoc (("sections", json_strings sections) :: opt_json_str "seenAt" seen_at)
+
+  (** Mark inbox [sections] read via [tools.ozone.inbox.updateSeen].
+      Returns the resulting [seenAt] watermark. *)
+  let inbox_update_seen (s : Session.session) ~proxy ~sections ?seen_at () :
+      string =
+    Client.post_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.inbox.updateSeen"
+      (Yojson.Safe.to_string (inbox_update_seen_body ~sections ?seen_at ()))
+    |> fun json -> Client.string_member json "seenAt"
+
+  (** Push preferences via [tools.ozone.inbox.getNotificationPreferences]. *)
+  let inbox_get_notification_preferences (s : Session.session) ~proxy ?did () :
+      inbox_notification_preferences =
+    Client.get_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.inbox.getNotificationPreferences"
+      (Client.opt_pair "did" did)
+    |> parse_inbox_notification_preferences
+
+  (** JSON body for [tools.ozone.inbox.putNotificationPreferences]. Only
+      given categories are sent; Ozone requires at least one. *)
+  let inbox_put_notification_preferences_body ?reports ?account ?labels () :
+      Yojson.Safe.t =
+    `Assoc
+      (opt_json_bool "reports" reports
+      @ opt_json_bool "account" account
+      @ opt_json_bool "labels" labels)
+
+  (** Update push preferences via
+      [tools.ozone.inbox.putNotificationPreferences]; omitted categories
+      keep their values. Returns all three. *)
+  let inbox_put_notification_preferences (s : Session.session) ~proxy ?reports
+      ?account ?labels () : inbox_notification_preferences =
+    Client.post_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.inbox.putNotificationPreferences"
+      (Yojson.Safe.to_string
+         (inbox_put_notification_preferences_body ?reports ?account ?labels ()))
+    |> parse_inbox_notification_preferences
+
+  (** JSON body for [tools.ozone.inbox.claimPushNotifications]. *)
+  let inbox_claim_push_notifications_body ?limit () : Yojson.Safe.t =
+    `Assoc (opt_json_int "limit" limit)
+
+  (** Lease pending push notifications via
+      [tools.ozone.inbox.claimPushNotifications] (push worker). *)
+  let inbox_claim_push_notifications (s : Session.session) ~proxy ?limit () :
+      inbox_push_claim =
+    Client.post_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.inbox.claimPushNotifications"
+      (Yojson.Safe.to_string (inbox_claim_push_notifications_body ?limit ()))
+    |> parse_inbox_push_claim
+
+  (** JSON body for [tools.ozone.inbox.ackPushNotifications]: [items] are
+      [(id, lease_token)] pairs from a claim (1 to 100). *)
+  let inbox_ack_push_notifications_body ~items : Yojson.Safe.t =
+    `Assoc
+      [
+        ( "items",
+          `List
+            (List.map
+               (fun (id, lease_token) ->
+                 `Assoc [ ("id", `Int id); ("leaseToken", `String lease_token) ])
+               items) );
+      ]
+
+  (** Acknowledge delivered pushes via
+      [tools.ozone.inbox.ackPushNotifications]. Returns the acknowledged
+      ids. *)
+  let inbox_ack_push_notifications (s : Session.session) ~proxy ~items () :
+      int list =
+    Client.post_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.inbox.ackPushNotifications"
+      (Yojson.Safe.to_string (inbox_ack_push_notifications_body ~items))
+    |> fun json -> int_list json "acknowledged"
+
+  (** Whether [recipient_did] allows pushes in [category] ([reports] /
+      [account] / [labels]) via [tools.ozone.inbox.getPushPreference]. *)
+  let inbox_get_push_preference (s : Session.session) ~proxy ~recipient_did
+      ~category () : bool =
+    Client.get_json ~session:s ~extra:(proxy_headers proxy)
+      "tools.ozone.inbox.getPushPreference"
+      [ ("recipientDid", recipient_did); ("category", category) ]
+    |> fun json -> Client.bool_member json "enabled"
 end
