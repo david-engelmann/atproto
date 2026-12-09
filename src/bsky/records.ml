@@ -17,6 +17,7 @@ module Records = struct
   let nsid_profile = "app.bsky.actor.profile"
   let nsid_chat_declaration = "chat.bsky.actor.declaration"
   let nsid_status = "app.bsky.actor.status"
+  let nsid_link = "app.bsky.actor.link"
   let nsid_content_visibility = "app.bsky.actor.contentVisibilityDeclaration"
   let nsid_verification = "app.bsky.graph.verification"
   let nsid_threadgate = "app.bsky.feed.threadgate"
@@ -206,10 +207,13 @@ module Records = struct
 
   (** Build an [app.bsky.actor.profile] record. Optional [display_name] /
       [description] / [pronouns] / [website] / [avatar] / [banner] /
-      [self_labels] / [pinned_post] / [joined_via_starter_pack] /
-      [created_at] map to the lexicon. *)
+      [self_labels] / [pinned_post] / [joined_via_starter_pack] / [links]
+      / [created_at] map to the lexicon. [links] is the ordered list of
+      strong refs (see [strong_ref]) to [app.bsky.actor.link] records in
+      the same repo (lexicon max 10); the lexicon marks [website] as
+      deprecated in favour of [links]. *)
   let profile ?display_name ?description ?pronouns ?website ?avatar ?banner
-      ?self_labels ?pinned_post ?joined_via_starter_pack ?created_at () :
+      ?self_labels ?pinned_post ?joined_via_starter_pack ?links ?created_at () :
       Yojson.Safe.t =
     let fields =
       [ ("$type", `String nsid_profile) ]
@@ -232,9 +236,27 @@ module Records = struct
       @ (match joined_via_starter_pack with
         | Some r -> [ ("joinedViaStarterPack", r) ]
         | None -> [])
+      @ (match links with Some rs -> [ ("links", `List rs) ] | None -> [])
       @
       match created_at with
       | Some s -> [ ("createdAt", `String s) ]
+      | None -> []
+    in
+    `Assoc fields
+
+  (** Build an [app.bsky.actor.link] record (key [tid]). [url] (an https
+      destination) and [created_at] are required; optional [title] /
+      [icon] (an uploaded blob) / [self_labels] map to the lexicon. List
+      the record from the profile's [links] to show it. *)
+  let link ~url ~created_at ?title ?icon ?self_labels () : Yojson.Safe.t =
+    let fields =
+      [ ("$type", `String nsid_link); ("url", `String url) ]
+      @ (match title with Some s -> [ ("title", `String s) ] | None -> [])
+      @ (match icon with Some b -> [ ("icon", b) ] | None -> [])
+      @ [ ("createdAt", `String created_at) ]
+      @
+      match self_labels with
+      | Some xs -> [ ("labels", Label.Label.self_labels_to_json xs) ]
       | None -> []
     in
     `Assoc fields
@@ -794,5 +816,77 @@ module Records = struct
         (match Yojson.Safe.Util.member "allowSubscriptions" json with
         | `String s -> s
         | _ -> "followers");
+    }
+
+  type link_record = {
+    url : string;
+    title : string option;
+    icon : Yojson.Safe.t option;
+    created_at : string;
+    self_labels : string list option;
+  }
+
+  type profile_record = {
+    display_name : string option;
+    description : string option;
+    pronouns : string option;
+    website : string option;
+    avatar : Yojson.Safe.t option;
+    banner : Yojson.Safe.t option;
+    self_labels : string list option;
+    joined_via_starter_pack : Embed.strong_ref option;
+    pinned_post : Embed.strong_ref option;
+    links : Embed.strong_ref list option;
+    created_at : string option;
+  }
+
+  let string_opt json field =
+    match Yojson.Safe.Util.member field json with
+    | `String s -> Some s
+    | _ -> None
+
+  let assoc_opt json field =
+    match Yojson.Safe.Util.member field json with
+    | `Assoc _ as v -> Some v
+    | _ -> None
+
+  (** Parse an [app.bsky.actor.link] record. [icon] stays the raw blob
+      JSON. *)
+  let parse_link json : link_record =
+    {
+      url = Option.value ~default:"" (string_opt json "url");
+      title = string_opt json "title";
+      icon = assoc_opt json "icon";
+      created_at = Option.value ~default:"" (string_opt json "createdAt");
+      self_labels =
+        Label.Label.parse_self_labels (Yojson.Safe.Util.member "labels" json);
+    }
+
+  (** Parse an [app.bsky.actor.profile] record. [avatar] / [banner] stay
+      the raw blob JSON. [links] is [None] when the record predates the
+      field. *)
+  let parse_profile json : profile_record =
+    {
+      display_name = string_opt json "displayName";
+      description = string_opt json "description";
+      pronouns = string_opt json "pronouns";
+      website = string_opt json "website";
+      avatar = assoc_opt json "avatar";
+      banner = assoc_opt json "banner";
+      self_labels =
+        Label.Label.parse_self_labels (Yojson.Safe.Util.member "labels" json);
+      joined_via_starter_pack =
+        Option.map parse_strong_ref (assoc_opt json "joinedViaStarterPack");
+      pinned_post = Option.map parse_strong_ref (assoc_opt json "pinnedPost");
+      links =
+        (match Yojson.Safe.Util.member "links" json with
+        | `List xs ->
+            Some
+              (List.filter_map
+                 (function
+                   | `Assoc _ as r -> Some (parse_strong_ref r) | _ -> None)
+                 xs)
+        | _ -> None);
+      created_at = string_opt json "createdAt";
     }
 end

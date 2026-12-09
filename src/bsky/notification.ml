@@ -709,4 +709,278 @@ module Notification = struct
          "app.bsky.notification.unregisterPush"
          (Yojson.Safe.to_string
             (unregister_push_body ~service_did ~token ~platform ~app_id ())))
+
+  (** [app.bsky.notification.getGroupedNotifications] [feed] knownValues. *)
+  let grouped_feed_all = "all"
+
+  let grouped_feed_people_i_follow = "people-i-follow"
+  let grouped_feed_conversations = "conversations"
+  let grouped_feed_followers = "followers"
+  let grouped_feed_activity = "activity"
+
+  (* likeGroup / repostGroup ([via_repost] = None) and likeViaRepostGroup /
+     repostViaRepostGroup: one post, many actors (DIDs, newest first). *)
+  type grouped_post_group = {
+    post : string;
+    via_repost : string option;
+    actors : string list;
+  }
+
+  (* multiPost*Item: one post (and, for the via-repost kinds, the
+     requesting account's repost it was reached through). *)
+  type grouped_multi_post_item = { post : string; via_repost : string option }
+
+  (* multiPostLikeGroup / multiPostRepostGroup and their via-repost
+     siblings: one actor, many posts. *)
+  type grouped_multi_post_group = {
+    actor : string;
+    items : grouped_multi_post_item list;
+  }
+
+  (* followItem / followBackNotification / verifiedNotification /
+     unverifiedNotification / starterPackJoinedNotification /
+     contactMatchNotification: an actor DID plus optional starter pack. *)
+  type grouped_actor = { actor : string; starter_pack : string option }
+
+  (* subscribedPostItem. *)
+  type grouped_subscribed_post = {
+    actor : string;
+    post : string;
+    parent : string option;
+  }
+
+  (* generatorLikeGroup. *)
+  type grouped_generator_like = { generator : string; actors : string list }
+
+  (* replyNotification / quoteNotification / mentionNotification. *)
+  type grouped_post_ref = { post : string; parent : string option }
+
+  type grouped_kind =
+    [ `Like of grouped_post_group
+    | `Repost of grouped_post_group
+    | `Like_via_repost of grouped_post_group
+    | `Repost_via_repost of grouped_post_group
+    | `Multi_post_like of grouped_multi_post_group
+    | `Multi_post_repost of grouped_multi_post_group
+    | `Multi_post_like_via_repost of grouped_multi_post_group
+    | `Multi_post_repost_via_repost of grouped_multi_post_group
+    | `Follow of grouped_actor list
+    | `Subscribed_post of grouped_subscribed_post list
+    | `Generator_like of grouped_generator_like
+    | `Reply of grouped_post_ref
+    | `Quote of grouped_post_ref
+    | `Mention of grouped_post_ref
+    | `Follow_back of grouped_actor
+    | `Verified of grouped_actor
+    | `Unverified of grouped_actor
+    | `Starter_pack_joined of grouped_actor
+    | `Contact_match of grouped_actor
+    | `Unknown of Yojson.Safe.t ]
+  (** [app.bsky.notification.getGroupedNotifications#group] [kind]
+      union. Unrecognised kinds stay [`Unknown] with the raw object, as
+      the lexicon asks clients to ignore them. *)
+
+  type grouped_notification = {
+    id : string;
+    is_read : bool;
+    indexed_at : string;
+    count : int;
+    kind : grouped_kind;
+  }
+
+  type grouped_related_view =
+    [ `Profile of Actor.short_profile
+    | `Post of Yojson.Safe.t
+    | `Blocked_post of Yojson.Safe.t
+    | `Not_found_post of Yojson.Safe.t
+    | `Generator of Yojson.Safe.t
+    | `Starter_pack of Yojson.Safe.t
+    | `Unknown of Yojson.Safe.t ]
+  (** One [relatedViews] entry. Profiles ([profileViewBasic]) are parsed;
+      feed / graph views stay raw JSON (keyed by [uri]) because
+      [Notification] sits below [Feed] / [Graph] in the module graph. *)
+
+  type grouped_notifications = {
+    cursor : string option;
+    groups : grouped_notification list;
+    seen_at : string option;
+    related_views : grouped_related_view list;
+  }
+
+  let grouped_ends_with suffix s =
+    let n = String.length s and m = String.length suffix in
+    n >= m && String.sub s (n - m) m = suffix
+
+  let grouped_type json =
+    match Yojson.Safe.Util.member "$type" json with `String s -> s | _ -> ""
+
+  let grouped_items json =
+    match Yojson.Safe.Util.member "items" json with
+    | `List xs -> List.filter (function `Assoc _ -> true | _ -> false) xs
+    | _ -> []
+
+  let parse_grouped_actor json : grouped_actor =
+    {
+      actor = Client.Client.string_member json "actor";
+      starter_pack = Client.Client.string_opt json "starterPack";
+    }
+
+  let parse_grouped_post_group json : grouped_post_group =
+    {
+      post = Client.Client.string_member json "post";
+      via_repost = Client.Client.string_opt json "viaRepost";
+      actors =
+        List.map
+          (fun i -> Client.Client.string_member i "actor")
+          (grouped_items json);
+    }
+
+  let parse_grouped_multi_post_item json : grouped_multi_post_item =
+    {
+      post = Client.Client.string_member json "post";
+      via_repost = Client.Client.string_opt json "viaRepost";
+    }
+
+  let parse_grouped_multi_post_group json : grouped_multi_post_group =
+    {
+      actor = Client.Client.string_member json "actor";
+      items = List.map parse_grouped_multi_post_item (grouped_items json);
+    }
+
+  let parse_grouped_subscribed_post json : grouped_subscribed_post =
+    {
+      actor = Client.Client.string_member json "actor";
+      post = Client.Client.string_member json "post";
+      parent = Client.Client.string_opt json "parent";
+    }
+
+  let parse_grouped_post_ref json : grouped_post_ref =
+    {
+      post = Client.Client.string_member json "post";
+      parent = Client.Client.string_opt json "parent";
+    }
+
+  let parse_grouped_generator_like json : grouped_generator_like =
+    {
+      generator = Client.Client.string_member json "generator";
+      actors =
+        List.map
+          (fun i -> Client.Client.string_member i "actor")
+          (grouped_items json);
+    }
+
+  (** Parse a [group.kind] union member by its [$type] suffix. *)
+  let parse_grouped_kind json : grouped_kind =
+    let ty = grouped_type json in
+    let is name = grouped_ends_with ("#" ^ name) ty in
+    if is "likeGroup" then `Like (parse_grouped_post_group json)
+    else if is "repostGroup" then `Repost (parse_grouped_post_group json)
+    else if is "likeViaRepostGroup" then
+      `Like_via_repost (parse_grouped_post_group json)
+    else if is "repostViaRepostGroup" then
+      `Repost_via_repost (parse_grouped_post_group json)
+    else if is "multiPostLikeGroup" then
+      `Multi_post_like (parse_grouped_multi_post_group json)
+    else if is "multiPostRepostGroup" then
+      `Multi_post_repost (parse_grouped_multi_post_group json)
+    else if is "multiPostLikeViaRepostGroup" then
+      `Multi_post_like_via_repost (parse_grouped_multi_post_group json)
+    else if is "multiPostRepostViaRepostGroup" then
+      `Multi_post_repost_via_repost (parse_grouped_multi_post_group json)
+    else if is "followGroup" then
+      `Follow (List.map parse_grouped_actor (grouped_items json))
+    else if is "subscribedPostGroup" then
+      `Subscribed_post
+        (List.map parse_grouped_subscribed_post (grouped_items json))
+    else if is "generatorLikeGroup" then
+      `Generator_like (parse_grouped_generator_like json)
+    else if is "replyNotification" then `Reply (parse_grouped_post_ref json)
+    else if is "quoteNotification" then `Quote (parse_grouped_post_ref json)
+    else if is "mentionNotification" then `Mention (parse_grouped_post_ref json)
+    else if is "followBackNotification" then
+      `Follow_back (parse_grouped_actor json)
+    else if is "verifiedNotification" then `Verified (parse_grouped_actor json)
+    else if is "unverifiedNotification" then
+      `Unverified (parse_grouped_actor json)
+    else if is "starterPackJoinedNotification" then
+      `Starter_pack_joined (parse_grouped_actor json)
+    else if is "contactMatchNotification" then
+      `Contact_match (parse_grouped_actor json)
+    else `Unknown json
+
+  let parse_grouped_notification json : grouped_notification =
+    {
+      id = Client.Client.string_member json "id";
+      is_read = Client.Client.bool_member json "isRead";
+      indexed_at = Client.Client.string_member json "indexedAt";
+      count = Client.Client.int_member json "count";
+      kind = parse_grouped_kind (Yojson.Safe.Util.member "kind" json);
+    }
+
+  (** Parse one [relatedViews] union member by its [$type] suffix. *)
+  let parse_grouped_related_view json : grouped_related_view =
+    let ty = grouped_type json in
+    let is name = grouped_ends_with ("#" ^ name) ty in
+    if is "profileViewBasic" then
+      match Yojson.Safe.Util.member "did" json with
+      | `String _ -> `Profile (Actor.parse_short_profile json)
+      | _ -> `Unknown json
+    else if is "postView" then `Post json
+    else if is "blockedPost" then `Blocked_post json
+    else if is "notFoundPost" then `Not_found_post json
+    else if is "generatorView" then `Generator json
+    else if is "starterPackViewBasic" then `Starter_pack json
+    else `Unknown json
+
+  (** Lookup key of a related view: the DID for a profile, otherwise the
+      view's [uri]. Groups reference related views by these values. *)
+  let grouped_related_view_key (v : grouped_related_view) : string option =
+    match v with
+    | `Profile p -> Some p.did
+    | `Post j
+    | `Blocked_post j
+    | `Not_found_post j
+    | `Generator j
+    | `Starter_pack j
+    | `Unknown j ->
+        Client.Client.string_opt j "uri"
+
+  (** Parse [app.bsky.notification.getGroupedNotifications] output. Old or
+      minimal responses leave [cursor] / [seen_at] [None] and
+      [related_views] empty. *)
+  let parse_grouped_notifications json : grouped_notifications =
+    {
+      cursor = Client.Client.string_opt json "cursor";
+      groups =
+        List.map parse_grouped_notification
+          (Client.Client.list_member json "groups");
+      seen_at = Client.Client.string_opt json "seenAt";
+      related_views =
+        List.filter_map
+          (function
+            | `Assoc _ as v -> Some (parse_grouped_related_view v) | _ -> None)
+          (Client.Client.list_member json "relatedViews");
+    }
+
+  (** Query-string pairs for
+      [app.bsky.notification.getGroupedNotifications]. Currently sent
+      fields only: optional [feed] (see [grouped_feed_all] and siblings) /
+      [limit] / [cursor]. *)
+  let get_grouped_notifications_body ?feed ?limit ?cursor () :
+      (string * string) list =
+    Client.Client.opt_pair "feed" feed
+    @ Client.Client.opt_int "limit" limit
+    @ Client.Client.opt_pair "cursor" cursor
+
+  (** Pre-grouped notifications for the session via
+      [app.bsky.notification.getGroupedNotifications] (session required).
+      Optional [feed] / [limit] / [cursor] map to the lexicon query.
+      Upstream marks this endpoint UNSTABLE; it supersedes
+      [listNotifications]. *)
+  let get_grouped_notifications (s : Session.session) ?feed ?limit ?cursor () :
+      grouped_notifications =
+    Client.Client.get_json ~session:s
+      "app.bsky.notification.getGroupedNotifications"
+      (get_grouped_notifications_body ?feed ?limit ?cursor ())
+    |> parse_grouped_notifications
 end

@@ -550,6 +550,112 @@ let test_parse_profile_and_scoped_mute_viewer _ =
       OUnit2.assert_equal false a.reply
   | None -> OUnit2.assert_failure "expected viewer activitySubscription"
 
+let test_parse_profile_links _ =
+  let base =
+    [
+      ("did", `String "did:plc:abc123xyz0001112223333");
+      ("handle", `String "alice.test");
+      ("website", `String "https://alice.test");
+    ]
+  in
+  let link_uri = "at://did:plc:abc123xyz0001112223333/app.bsky.actor.link/3l" in
+  let current =
+    Actor.parse_profile
+      (`Assoc
+        (base
+        @ [
+            ( "links",
+              `List
+                [
+                  `Assoc
+                    [
+                      ("uri", `String link_uri);
+                      ("cid", `String "bafyreilink");
+                      ("url", `String "https://alice.example/blog");
+                      ("title", `String "Blog");
+                      ("icon", `String "https://cdn.example/icon.png");
+                      ( "labels",
+                        `List
+                          [
+                            `Assoc
+                              [
+                                ("src", `String "did:plc:abc123xyz0001112223333");
+                                ("uri", `String link_uri);
+                                ("val", `String "spam");
+                                ("cts", `String "2026-01-01T00:00:00.000Z");
+                              ];
+                          ] );
+                    ];
+                  `Assoc
+                    [
+                      ( "uri",
+                        `String
+                          "at://did:plc:abc123xyz0001112223333/app.bsky.actor.link/3m"
+                      );
+                      ("cid", `String "bafyreilink2");
+                      ("url", `String "https://alice.example/shop");
+                    ];
+                ] );
+          ]))
+  in
+  (match current.links with
+  | Some [ first; second ] ->
+      OUnit2.assert_equal ~printer:(fun x -> x) link_uri first.uri;
+      OUnit2.assert_equal ~printer:(fun x -> x) "bafyreilink" first.cid;
+      OUnit2.assert_equal
+        ~printer:(fun x -> x)
+        "https://alice.example/blog" first.url;
+      OUnit2.assert_equal (Some "Blog") first.title;
+      OUnit2.assert_equal (Some "https://cdn.example/icon.png") first.icon;
+      OUnit2.assert_equal (Some [ "spam" ]) first.labels;
+      OUnit2.assert_equal None second.title;
+      OUnit2.assert_equal None second.icon;
+      OUnit2.assert_equal None second.labels
+  | _ -> OUnit2.assert_failure "expected two profile links in order");
+  OUnit2.assert_equal (Some "https://alice.test") current.website;
+  let old = Actor.parse_profile (`Assoc base) in
+  OUnit2.assert_equal None old.links;
+  let empty = Actor.parse_profile (`Assoc (base @ [ ("links", `List []) ])) in
+  OUnit2.assert_equal (Some []) empty.links
+
+let test_bsky_app_state_hide_post_view_counts _ =
+  let type_ = "app.bsky.actor.defs#bskyAppStatePref" in
+  let parse fields =
+    match
+      (Actor.parse_preferences
+         (`Assoc
+           [
+             ( "preferences",
+               `List [ `Assoc (("$type", `String type_) :: fields) ] );
+           ]))
+        .preferences
+    with
+    | [ p ] -> p
+    | _ -> OUnit2.assert_failure "expected one preference"
+  in
+  let current = parse [ ("hidePostViewCounts", `Bool true) ] in
+  (match current.kind with
+  | `Bsky_app_state s -> OUnit2.assert_equal (Some true) s.hide_post_view_counts
+  | _ -> OUnit2.assert_failure "expected bskyAppStatePref");
+  let old = parse [ ("isBetaUser", `Bool false) ] in
+  (match old.kind with
+  | `Bsky_app_state s ->
+      OUnit2.assert_equal None s.hide_post_view_counts;
+      OUnit2.assert_equal (Some false) s.is_beta_user
+  | _ -> OUnit2.assert_failure "expected old-shape bskyAppStatePref");
+  let encoded = Actor.preference_to_json current in
+  OUnit2.assert_equal (`Bool true)
+    (Yojson.Safe.Util.member "hidePostViewCounts" encoded);
+  OUnit2.assert_bool "hidePostViewCounts omitted when None"
+    (not (json_has_field "hidePostViewCounts" (Actor.preference_to_json old)));
+  let reparsed =
+    Actor.parse_preferences
+      (Actor.preferences_to_json { preferences = [ current ] })
+  in
+  match (List.hd reparsed.preferences).kind with
+  | `Bsky_app_state s -> OUnit2.assert_equal (Some true) s.hide_post_view_counts
+  | _ -> OUnit2.assert_failure "expected bskyAppStatePref after round trip"
+
 let test_get_preferences_auth_skipped _ =
   skip_if
     (not Auth.has_live_credentials)
@@ -577,6 +683,9 @@ let suite =
          >:: test_preference_to_json_other_uses_original;
          "test_parse_profile_and_scoped_mute_viewer"
          >:: test_parse_profile_and_scoped_mute_viewer;
+         "test_parse_profile_links" >:: test_parse_profile_links;
+         "test_bsky_app_state_hide_post_view_counts"
+         >:: test_bsky_app_state_hide_post_view_counts;
          "test_get_preferences_auth_skipped"
          >:: test_get_preferences_auth_skipped;
        ]

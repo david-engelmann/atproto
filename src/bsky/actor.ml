@@ -77,6 +77,18 @@ module Actor = struct
     is_disabled : bool option;
   }
 
+  (* app.bsky.actor.defs#profileLinkView — one resolved app.bsky.actor.link
+     record on a detailed profile. [uri] is the link record; [url] is the
+     destination. *)
+  type profile_link_view = {
+    uri : string;
+    cid : string;
+    url : string;
+    title : string option;
+    icon : string option;
+    labels : string list option;
+  }
+
   type profile = {
     did : string;
     handle : string;
@@ -98,6 +110,7 @@ module Actor = struct
     status : status_view option;
     viewer : viewer_status;
     labels : string list option;
+    links : profile_link_view list option;
   }
 
   type short_profile = {
@@ -353,6 +366,32 @@ module Actor = struct
             is_disabled = extract_bool_option json "isDisabled";
           }
 
+  (** Parse one [app.bsky.actor.defs#profileLinkView]. Missing required
+      [uri] / [cid] / [url] fall back to [""]. *)
+  let parse_profile_link_view json : profile_link_view =
+    {
+      uri = Client.Client.string_member json "uri";
+      cid = Client.Client.string_member json "cid";
+      url = Client.Client.string_member json "url";
+      title = extract_string_option json "title";
+      icon = extract_string_option json "icon";
+      labels =
+        Label.Label.parse_label_values (Yojson.Safe.Util.member "labels" json);
+    }
+
+  (** [links] on [app.bsky.actor.defs#profileViewDetailed]: [None] when
+      the field is absent (older AppViews), otherwise the links in
+      display order. *)
+  let parse_profile_links json : profile_link_view list option =
+    match Yojson.Safe.Util.member "links" json with
+    | `List xs ->
+        Some
+          (List.filter_map
+             (function
+               | `Assoc _ as l -> Some (parse_profile_link_view l) | _ -> None)
+             xs)
+    | _ -> None
+
   let parse_profile json : profile =
     let open Yojson.Safe.Util in
     let did = json |> member "did" |> to_string in
@@ -411,6 +450,7 @@ module Actor = struct
       status = parse_status_view (json |> member "status");
       viewer;
       labels;
+      links = parse_profile_links json;
     }
 
   let parse_short_profile_without_description json :
@@ -607,6 +647,7 @@ module Actor = struct
     is_beta_user : bool option;
     queued_nudges : string list;
     nuxs : nux list;
+    hide_post_view_counts : bool option;
   }
 
   type threadgate_rule =
@@ -780,6 +821,8 @@ module Actor = struct
           is_beta_user = Client.Client.bool_opt json "isBetaUser";
           queued_nudges = string_list json "queuedNudges";
           nuxs = List.map parse_nux (Client.Client.list_member json "nuxs");
+          hide_post_view_counts =
+            Client.Client.bool_opt json "hidePostViewCounts";
         }
     else if ends_with "labelersPref" type_ then
       `Labelers
@@ -928,7 +971,8 @@ module Actor = struct
            | None -> [])
           @ opt_json_bool "isBetaUser" p.is_beta_user
           @ [ ("queuedNudges", json_strings p.queued_nudges) ]
-          @ [ ("nuxs", `List (List.map nux_to_json p.nuxs)) ])
+          @ [ ("nuxs", `List (List.map nux_to_json p.nuxs)) ]
+          @ opt_json_bool "hidePostViewCounts" p.hide_post_view_counts)
     | `Labelers p ->
         typed
           [

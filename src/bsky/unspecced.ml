@@ -780,4 +780,750 @@ module Unspecced = struct
     Client.get_json ?session ?host "app.bsky.unspecced.getPostThreadOtherV2"
       [ ("anchor", anchor) ]
     |> parse_thread_other_v2
+
+  (* Atmosphere (Standard.site articles, Grain galleries, Streamplace
+     livestreams, curated apps). Hydrated [view] unions are
+     [app.bsky.embed.external#view*] objects and Bluesky posts are
+     [app.bsky.feed.defs#postView]; both stay raw [Yojson.Safe.t] here
+     (with their [$type]) so callers can hand them to [Embed] / [Feed]. *)
+
+  (* Skeleton item for getAtmosphereActivityRecommendations (#item) and
+     getAtmosphereExplore{Article,Gallery}Recommendations (#article /
+     #gallery, which carry no [feedContext]). *)
+  type atmosphere_skeleton_item = { uri : string; feed_context : string option }
+
+  type atmosphere_skeleton = {
+    items : atmosphere_skeleton_item list;
+    rec_id_str : string option;
+  }
+
+  (* getAtmosphereApps#appCard and getAtmosphereExploreTab#appCard. Every
+     field is optional upstream; [banner] comes from the apps endpoint,
+     [background_image] / [overlay_color] / [text_color] from the explore
+     tab (the colours are deprecated upstream). *)
+  type atmosphere_app_card = {
+    id : string option;
+    title : string option;
+    description : string option;
+    logo : string option;
+    banner : string option;
+    background_image : string option;
+    overlay_color : string option;
+    text_color : string option;
+    url : string option;
+    category : string option;
+    profile : Actor.profile option;
+  }
+
+  type atmosphere_apps = { apps : atmosphere_app_card list }
+
+  (* getAtmosphereExploreTab#articleItem / #publicationItem / #galleryItem
+     / #livestreamItem. Only articles and livestreams carry the Bluesky
+     post fields. *)
+  type atmosphere_explore_item = {
+    featured : bool;
+    bsky_post_ref : Embed.Embed.strong_ref option;
+    view_bsky_post : Yojson.Safe.t option;
+    view : Yojson.Safe.t;
+  }
+
+  (* getAtmosphereExploreTab#articleList / #publicationList / #galleryList
+     / #livestreamList. *)
+  type atmosphere_explore_list = {
+    items : atmosphere_explore_item list;
+    rec_id_str : string option;
+  }
+
+  type atmosphere_announcement_banner = {
+    id : string option;
+    title : string option;
+    description : string option;
+    url : string option;
+    image : string option;
+    overlay_color : string option;
+    text_color : string option;
+  }
+
+  type atmosphere_explore_tab = {
+    announcement_banner : atmosphere_announcement_banner option;
+    articles : atmosphere_explore_list;
+    publications : atmosphere_explore_list;
+    photos : atmosphere_explore_list;
+    livestreams : atmosphere_explore_list;
+    apps : atmosphere_app_card list;
+  }
+
+  (* getAtmosphereRecommendedActivity#item. *)
+  type atmosphere_recommended_item = {
+    view : Yojson.Safe.t;
+    feed_context : string option;
+  }
+
+  type atmosphere_recommended_activity = {
+    items : atmosphere_recommended_item list;
+    rec_id_str : string option;
+  }
+
+  (* getAtmosphereRecordViews#recordRef (input). Omit [cid] for the
+     latest version. *)
+  type atmosphere_record_ref = { uri : string; cid : string option }
+
+  (* getAtmosphereRecordView output and getAtmosphereRecordViews#recordView.
+     All fields empty for a missing / invisible record. *)
+  type atmosphere_record_view = {
+    view : Yojson.Safe.t option;
+    associated_refs : Embed.Embed.strong_ref list;
+    associated_records : Yojson.Safe.t list;
+  }
+
+  type atmosphere_record_views = { views : atmosphere_record_view list }
+
+  (* getAtmosphereTimeline (v1) defs. *)
+  type atmosphere_activity_record = {
+    uri : string;
+    cid : string;
+    indexed_at : string;
+  }
+
+  type atmosphere_viewer_state = { subscribed : bool }
+
+  type atmosphere_activity_group_item = {
+    record : atmosphere_activity_record;
+    collection : string;
+  }
+
+  type atmosphere_activity_related_group = {
+    collection : string;
+    activities : atmosphere_activity_group_item list;
+    actors : Actor.short_profile list;
+  }
+
+  type atmosphere_activity_item = {
+    record : atmosphere_activity_record;
+    collection : string;
+    viewer_state : atmosphere_viewer_state;
+    related_activity : atmosphere_activity_related_group list;
+    bsky_post_ref : Embed.Embed.strong_ref option;
+    view_bsky_post : Yojson.Safe.t option;
+    view : Yojson.Safe.t option;
+  }
+
+  type atmosphere_activity_actor_group = {
+    id : string;
+    collection : string;
+    indexed_at : string;
+    actor : string;
+    item : atmosphere_activity_item;
+    uris : string list;
+  }
+
+  type atmosphere_activity_subject = {
+    uri : string;
+    viewer_state : atmosphere_viewer_state;
+    bsky_post_ref : Embed.Embed.strong_ref option;
+    view_bsky_post : Yojson.Safe.t option;
+    view : Yojson.Safe.t;
+  }
+
+  type atmosphere_activity_subject_group = {
+    id : string;
+    collection : string;
+    indexed_at : string;
+    subject : atmosphere_activity_subject;
+    activities : atmosphere_activity_group_item list;
+    actors : Actor.short_profile list;
+  }
+
+  type atmosphere_timeline_entry =
+    [ `Item of atmosphere_activity_item
+    | `Actor_group of atmosphere_activity_actor_group
+    | `Subject_group of atmosphere_activity_subject_group
+    | `Unknown of Yojson.Safe.t ]
+  (** [app.bsky.unspecced.getAtmosphereTimeline] [feed] union. Unknown
+      entry types stay [`Unknown]. *)
+
+  type atmosphere_timeline = {
+    cursor : string option;
+    feed : atmosphere_timeline_entry list;
+  }
+
+  (* getAtmosphereTimelineV2 defs. [ref] is the activity record's
+     strongRef. *)
+  type atmosphere_v2_subject = {
+    ref : Embed.Embed.strong_ref;
+    view : Yojson.Safe.t;
+    bsky_post_ref : Embed.Embed.strong_ref option;
+    bsky_post_view : Yojson.Safe.t option;
+  }
+
+  type atmosphere_v2_related_activity = {
+    ref : Embed.Embed.strong_ref;
+    collection : string;
+    indexed_at : string;
+    actor : string;
+  }
+
+  type atmosphere_v2_item = {
+    ref : Embed.Embed.strong_ref;
+    collection : string;
+    indexed_at : string;
+    actor : string;
+    subject : atmosphere_v2_subject;
+    related_activity : atmosphere_v2_related_activity list;
+  }
+
+  type atmosphere_v2_actor_group_item = {
+    ref : Embed.Embed.strong_ref;
+    indexed_at : string;
+    subject : string;
+  }
+
+  type atmosphere_v2_actor_group = {
+    collection : string;
+    indexed_at : string;
+    actor : string;
+    subjects : atmosphere_v2_subject list;
+    activities : atmosphere_v2_actor_group_item list;
+  }
+
+  type atmosphere_v2_subject_group_item = {
+    ref : Embed.Embed.strong_ref;
+    indexed_at : string;
+    actor : string;
+  }
+
+  type atmosphere_v2_subject_group = {
+    collection : string;
+    indexed_at : string;
+    subject : atmosphere_v2_subject;
+    activities : atmosphere_v2_subject_group_item list;
+  }
+
+  type atmosphere_timeline_v2_entry =
+    [ `Item of atmosphere_v2_item
+    | `Actor_group of atmosphere_v2_actor_group
+    | `Subject_group of atmosphere_v2_subject_group
+    | `Unknown of Yojson.Safe.t ]
+  (** [app.bsky.unspecced.getAtmosphereTimelineV2] [feed] union. Unknown
+      entry types stay [`Unknown]. *)
+
+  type atmosphere_timeline_v2 = {
+    cursor : string option;
+    feed : atmosphere_timeline_v2_entry list;
+    related_views : Actor.short_profile list;
+  }
+
+  let assoc_member json field =
+    match Yojson.Safe.Util.member field json with
+    | `Assoc _ as v -> Some v
+    | _ -> None
+
+  let assoc_list json field =
+    List.filter
+      (function `Assoc _ -> true | _ -> false)
+      (Client.list_member json field)
+
+  let strong_ref_member json field : Embed.Embed.strong_ref =
+    Embed.Embed.parse_strong_ref
+      (match assoc_member json field with Some r -> r | None -> `Assoc [])
+
+  let strong_ref_opt json field : Embed.Embed.strong_ref option =
+    Option.map Embed.Embed.parse_strong_ref (assoc_member json field)
+
+  let view_member json : Yojson.Safe.t =
+    match assoc_member json "view" with Some v -> v | None -> `Null
+
+  (* profileViewBasic list entries: skip anything without a [did] (or an
+     unrecognised [$type] in a union) instead of raising. *)
+  let parse_profile_basic_list json field : Actor.short_profile list =
+    List.filter_map
+      (fun p ->
+        let ty = Client.string_opt p "$type" |> Option.value ~default:"" in
+        match Yojson.Safe.Util.member "did" p with
+        | `String _ when ty = "" || ends_with "#profileViewBasic" ty ->
+            Some (Actor.parse_short_profile p)
+        | _ -> None)
+      (assoc_list json field)
+
+  let parse_atmosphere_skeleton_item json : atmosphere_skeleton_item =
+    {
+      uri = Client.string_member json "uri";
+      feed_context = Client.string_opt json "feedContext";
+    }
+
+  (** Parse an Atmosphere recommendation skeleton whose item array is
+      [field]: [items] for
+      [app.bsky.unspecced.getAtmosphereActivityRecommendations],
+      [articles] for
+      [app.bsky.unspecced.getAtmosphereExploreArticleRecommendations],
+      [galleries] for
+      [app.bsky.unspecced.getAtmosphereExploreGalleryRecommendations]. *)
+  let parse_atmosphere_skeleton ?(field = "items") json : atmosphere_skeleton =
+    {
+      items = List.map parse_atmosphere_skeleton_item (assoc_list json field);
+      rec_id_str = Client.string_opt json "recIdStr";
+    }
+
+  let parse_atmosphere_app_card json : atmosphere_app_card =
+    {
+      id = Client.string_opt json "id";
+      title = Client.string_opt json "title";
+      description = Client.string_opt json "description";
+      logo = Client.string_opt json "logo";
+      banner = Client.string_opt json "banner";
+      background_image = Client.string_opt json "backgroundImage";
+      overlay_color = Client.string_opt json "overlayColor";
+      text_color = Client.string_opt json "textColor";
+      url = Client.string_opt json "url";
+      category = Client.string_opt json "category";
+      profile =
+        (match assoc_member json "profile" with
+        | Some p -> (
+            match Yojson.Safe.Util.member "did" p with
+            | `String _ -> Some (Actor.parse_profile p)
+            | _ -> None)
+        | None -> None);
+    }
+
+  (** Parse [app.bsky.unspecced.getAtmosphereApps] output. *)
+  let parse_atmosphere_apps json : atmosphere_apps =
+    { apps = List.map parse_atmosphere_app_card (assoc_list json "apps") }
+
+  let parse_atmosphere_explore_item json : atmosphere_explore_item =
+    {
+      featured = Client.bool_member json "featured";
+      bsky_post_ref = strong_ref_opt json "bskyPostRef";
+      view_bsky_post = assoc_member json "viewBskyPost";
+      view = view_member json;
+    }
+
+  let parse_atmosphere_explore_list json : atmosphere_explore_list =
+    {
+      items = List.map parse_atmosphere_explore_item (assoc_list json "items");
+      rec_id_str = Client.string_opt json "recIdStr";
+    }
+
+  let parse_atmosphere_announcement_banner json : atmosphere_announcement_banner
+      =
+    {
+      id = Client.string_opt json "id";
+      title = Client.string_opt json "title";
+      description = Client.string_opt json "description";
+      url = Client.string_opt json "url";
+      image = Client.string_opt json "image";
+      overlay_color = Client.string_opt json "overlayColor";
+      text_color = Client.string_opt json "textColor";
+    }
+
+  (** Parse [app.bsky.unspecced.getAtmosphereExploreTab] output. Missing
+      lists parse as empty. *)
+  let parse_atmosphere_explore_tab json : atmosphere_explore_tab =
+    let list field : atmosphere_explore_list =
+      parse_atmosphere_explore_list
+        (match assoc_member json field with Some l -> l | None -> `Assoc [])
+    in
+    {
+      announcement_banner =
+        Option.map parse_atmosphere_announcement_banner
+          (assoc_member json "announcementBanner");
+      articles = list "articles";
+      publications = list "publications";
+      photos = list "photos";
+      livestreams = list "livestreams";
+      apps = List.map parse_atmosphere_app_card (assoc_list json "apps");
+    }
+
+  let parse_atmosphere_recommended_item json : atmosphere_recommended_item =
+    {
+      view = view_member json;
+      feed_context = Client.string_opt json "feedContext";
+    }
+
+  (** Parse [app.bsky.unspecced.getAtmosphereRecommendedActivity]
+      output. *)
+  let parse_atmosphere_recommended_activity json :
+      atmosphere_recommended_activity =
+    {
+      items =
+        List.map parse_atmosphere_recommended_item (assoc_list json "items");
+      rec_id_str = Client.string_opt json "recIdStr";
+    }
+
+  (** Parse [app.bsky.unspecced.getAtmosphereRecordView] output (also one
+      [app.bsky.unspecced.getAtmosphereRecordViews#recordView]). *)
+  let parse_atmosphere_record_view json : atmosphere_record_view =
+    {
+      view = assoc_member json "view";
+      associated_refs =
+        List.map Embed.Embed.parse_strong_ref (assoc_list json "associatedRefs");
+      associated_records = Client.list_member json "associatedRecords";
+    }
+
+  (** Parse [app.bsky.unspecced.getAtmosphereRecordViews] output.
+      Non-object entries still parse (as an empty view) so results stay
+      index-aligned with the request. *)
+  let parse_atmosphere_record_views json : atmosphere_record_views =
+    {
+      views =
+        List.map
+          (function
+            | `Assoc _ as v -> parse_atmosphere_record_view v
+            | _ -> parse_atmosphere_record_view (`Assoc []))
+          (Client.list_member json "views");
+    }
+
+  let parse_atmosphere_activity_record json : atmosphere_activity_record =
+    {
+      uri = Client.string_member json "uri";
+      cid = Client.string_member json "cid";
+      indexed_at = Client.string_member json "indexedAt";
+    }
+
+  let record_member json : atmosphere_activity_record =
+    match assoc_member json "record" with
+    | Some r -> parse_atmosphere_activity_record r
+    | None -> { uri = ""; cid = ""; indexed_at = "" }
+
+  let viewer_state_member json : atmosphere_viewer_state =
+    match assoc_member json "viewerState" with
+    | Some v -> { subscribed = Client.bool_member v "subscribed" }
+    | None -> { subscribed = false }
+
+  let parse_atmosphere_activity_group_item json : atmosphere_activity_group_item
+      =
+    {
+      record = record_member json;
+      collection = Client.string_member json "collection";
+    }
+
+  let parse_atmosphere_activity_related_group json :
+      atmosphere_activity_related_group =
+    {
+      collection = Client.string_member json "collection";
+      activities =
+        List.map parse_atmosphere_activity_group_item
+          (assoc_list json "activities");
+      actors = parse_profile_basic_list json "actors";
+    }
+
+  let parse_atmosphere_activity_item json : atmosphere_activity_item =
+    {
+      record = record_member json;
+      collection = Client.string_member json "collection";
+      viewer_state = viewer_state_member json;
+      related_activity =
+        List.map parse_atmosphere_activity_related_group
+          (assoc_list json "relatedActivity");
+      bsky_post_ref = strong_ref_opt json "bskyPostRef";
+      view_bsky_post = assoc_member json "viewBskyPost";
+      view = assoc_member json "view";
+    }
+
+  let parse_atmosphere_activity_actor_group json :
+      atmosphere_activity_actor_group =
+    {
+      id = Client.string_member json "id";
+      collection = Client.string_member json "collection";
+      indexed_at = Client.string_member json "indexedAt";
+      actor = Client.string_member json "actor";
+      item =
+        parse_atmosphere_activity_item
+          (match assoc_member json "item" with
+          | Some i -> i
+          | None -> `Assoc []);
+      uris = string_list json "uris";
+    }
+
+  let parse_atmosphere_activity_subject json : atmosphere_activity_subject =
+    {
+      uri = Client.string_member json "uri";
+      viewer_state = viewer_state_member json;
+      bsky_post_ref = strong_ref_opt json "bskyPostRef";
+      view_bsky_post = assoc_member json "viewBskyPost";
+      view = view_member json;
+    }
+
+  let parse_atmosphere_activity_subject_group json :
+      atmosphere_activity_subject_group =
+    {
+      id = Client.string_member json "id";
+      collection = Client.string_member json "collection";
+      indexed_at = Client.string_member json "indexedAt";
+      subject =
+        parse_atmosphere_activity_subject
+          (match assoc_member json "subject" with
+          | Some s -> s
+          | None -> `Assoc []);
+      activities =
+        List.map parse_atmosphere_activity_group_item
+          (assoc_list json "activities");
+      actors = parse_profile_basic_list json "actors";
+    }
+
+  (** Parse one [getAtmosphereTimeline] [feed] entry by its [$type]
+      suffix. *)
+  let parse_atmosphere_timeline_entry json : atmosphere_timeline_entry =
+    let ty = Client.string_opt json "$type" |> Option.value ~default:"" in
+    if ends_with "#activityItem" ty then
+      `Item (parse_atmosphere_activity_item json)
+    else if ends_with "#activityActorGroup" ty then
+      `Actor_group (parse_atmosphere_activity_actor_group json)
+    else if ends_with "#activitySubjectGroup" ty then
+      `Subject_group (parse_atmosphere_activity_subject_group json)
+    else `Unknown json
+
+  (** Parse [app.bsky.unspecced.getAtmosphereTimeline] output. *)
+  let parse_atmosphere_timeline json : atmosphere_timeline =
+    {
+      cursor = Client.string_opt json "cursor";
+      feed = List.map parse_atmosphere_timeline_entry (assoc_list json "feed");
+    }
+
+  let parse_atmosphere_v2_subject json : atmosphere_v2_subject =
+    {
+      ref = strong_ref_member json "ref";
+      view = view_member json;
+      bsky_post_ref = strong_ref_opt json "bskyPostRef";
+      bsky_post_view = assoc_member json "bskyPostView";
+    }
+
+  let subject_v2_member json : atmosphere_v2_subject =
+    parse_atmosphere_v2_subject
+      (match assoc_member json "subject" with Some s -> s | None -> `Assoc [])
+
+  let parse_atmosphere_v2_related_activity json : atmosphere_v2_related_activity
+      =
+    {
+      ref = strong_ref_member json "ref";
+      collection = Client.string_member json "collection";
+      indexed_at = Client.string_member json "indexedAt";
+      actor = Client.string_member json "actor";
+    }
+
+  let parse_atmosphere_v2_item json : atmosphere_v2_item =
+    {
+      ref = strong_ref_member json "ref";
+      collection = Client.string_member json "collection";
+      indexed_at = Client.string_member json "indexedAt";
+      actor = Client.string_member json "actor";
+      subject = subject_v2_member json;
+      related_activity =
+        List.map parse_atmosphere_v2_related_activity
+          (assoc_list json "relatedActivity");
+    }
+
+  let parse_atmosphere_v2_actor_group_item json : atmosphere_v2_actor_group_item
+      =
+    {
+      ref = strong_ref_member json "ref";
+      indexed_at = Client.string_member json "indexedAt";
+      subject = Client.string_member json "subject";
+    }
+
+  let parse_atmosphere_v2_actor_group json : atmosphere_v2_actor_group =
+    {
+      collection = Client.string_member json "collection";
+      indexed_at = Client.string_member json "indexedAt";
+      actor = Client.string_member json "actor";
+      subjects =
+        List.map parse_atmosphere_v2_subject (assoc_list json "subjects");
+      activities =
+        List.map parse_atmosphere_v2_actor_group_item
+          (assoc_list json "activities");
+    }
+
+  let parse_atmosphere_v2_subject_group_item json :
+      atmosphere_v2_subject_group_item =
+    {
+      ref = strong_ref_member json "ref";
+      indexed_at = Client.string_member json "indexedAt";
+      actor = Client.string_member json "actor";
+    }
+
+  let parse_atmosphere_v2_subject_group json : atmosphere_v2_subject_group =
+    {
+      collection = Client.string_member json "collection";
+      indexed_at = Client.string_member json "indexedAt";
+      subject = subject_v2_member json;
+      activities =
+        List.map parse_atmosphere_v2_subject_group_item
+          (assoc_list json "activities");
+    }
+
+  (** Parse one [getAtmosphereTimelineV2] [feed] entry by its [$type]
+      suffix. *)
+  let parse_atmosphere_timeline_v2_entry json : atmosphere_timeline_v2_entry =
+    let ty = Client.string_opt json "$type" |> Option.value ~default:"" in
+    if ends_with "#activityItem" ty then `Item (parse_atmosphere_v2_item json)
+    else if ends_with "#activityActorGroup" ty then
+      `Actor_group (parse_atmosphere_v2_actor_group json)
+    else if ends_with "#activitySubjectGroup" ty then
+      `Subject_group (parse_atmosphere_v2_subject_group json)
+    else `Unknown json
+
+  (** Parse [app.bsky.unspecced.getAtmosphereTimelineV2] output. Related
+      views that are not [profileViewBasic] are dropped. *)
+  let parse_atmosphere_timeline_v2 json : atmosphere_timeline_v2 =
+    {
+      cursor = Client.string_opt json "cursor";
+      feed =
+        List.map parse_atmosphere_timeline_v2_entry (assoc_list json "feed");
+      related_views = parse_profile_basic_list json "relatedViews";
+    }
+
+  (** Query-string pairs shared by the Atmosphere recommendation
+      skeletons ([app.bsky.unspecced.getAtmosphereActivityRecommendations],
+      [app.bsky.unspecced.getAtmosphereExploreArticleRecommendations],
+      [app.bsky.unspecced.getAtmosphereExploreGalleryRecommendations]).
+      Currently sent fields only: optional [viewer] / [limit]. *)
+  let get_atmosphere_recommendations_body ?viewer ?limit () :
+      (string * string) list =
+    Client.opt_pair "viewer" viewer @ Client.opt_int "limit" limit
+
+  (** Query-string pairs for [app.bsky.unspecced.getAtmosphereApps].
+      Currently sent fields only: optional [category]. *)
+  let get_atmosphere_apps_body ?category () : (string * string) list =
+    Client.opt_pair "category" category
+
+  (** Query-string pairs for [app.bsky.unspecced.getAtmosphereExploreTab].
+      Currently sent fields only: repeated [langs]. *)
+  let get_atmosphere_explore_tab_body ?(langs = []) () : (string * string) list
+      =
+    Client.repeat_param "langs" langs
+
+  (** Query-string pairs for
+      [app.bsky.unspecced.getAtmosphereRecommendedActivity]. Currently
+      sent fields only: optional [limit], repeated [langs]. *)
+  let get_atmosphere_recommended_activity_body ?limit ?(langs = []) () :
+      (string * string) list =
+    Client.opt_int "limit" limit @ Client.repeat_param "langs" langs
+
+  (** Query-string pairs for [app.bsky.unspecced.getAtmosphereRecordView].
+      Required [uri], optional [cid] (pins the exact record version). *)
+  let get_atmosphere_record_view_body ~uri ?cid () : (string * string) list =
+    ("uri", uri) :: Client.opt_pair "cid" cid
+
+  (** JSON body for [app.bsky.unspecced.getAtmosphereRecordViews]
+      ([records], 1-25 refs; [cid] omitted means latest). *)
+  let get_atmosphere_record_views_body ~(records : atmosphere_record_ref list) :
+      Yojson.Safe.t =
+    `Assoc
+      [
+        ( "records",
+          `List
+            (List.map
+               (fun (r : atmosphere_record_ref) ->
+                 `Assoc
+                   (("uri", `String r.uri)
+                   ::
+                   (match r.cid with
+                   | Some c -> [ ("cid", `String c) ]
+                   | None -> [])))
+               records) );
+      ]
+
+  (** Query-string pairs for [app.bsky.unspecced.getAtmosphereTimeline]
+      and [app.bsky.unspecced.getAtmosphereTimelineV2]. Currently sent
+      fields only: optional [cursor]. *)
+  let get_atmosphere_timeline_body ?cursor () : (string * string) list =
+    Client.opt_pair "cursor" cursor
+
+  (** Recommended Standard.site article / Grain gallery skeleton via
+      [app.bsky.unspecced.getAtmosphereActivityRecommendations]. Optional
+      [viewer] / [limit] map to the lexicon query. Intended to be
+      hydrated by [get_atmosphere_recommended_activity]. *)
+  let get_atmosphere_activity_recommendations ?session ?host ?viewer ?limit () :
+      atmosphere_skeleton =
+    Client.get_json ?session ?host
+      "app.bsky.unspecced.getAtmosphereActivityRecommendations"
+      (get_atmosphere_recommendations_body ?viewer ?limit ())
+    |> parse_atmosphere_skeleton ~field:"items"
+
+  (** Curated Atmosphere apps via [app.bsky.unspecced.getAtmosphereApps].
+      Optional [category] maps to the lexicon query. Works without a
+      session; with one, app profiles include viewer state. *)
+  let get_atmosphere_apps ?session ?host ?category () : atmosphere_apps =
+    Client.get_json ?session ?host "app.bsky.unspecced.getAtmosphereApps"
+      (get_atmosphere_apps_body ?category ())
+    |> parse_atmosphere_apps
+
+  (** Recommended Atmosphere Explore article skeleton via
+      [app.bsky.unspecced.getAtmosphereExploreArticleRecommendations].
+      Optional [viewer] / [limit] map to the lexicon query. Items come
+      from [articles]. *)
+  let get_atmosphere_explore_article_recommendations ?session ?host ?viewer
+      ?limit () : atmosphere_skeleton =
+    Client.get_json ?session ?host
+      "app.bsky.unspecced.getAtmosphereExploreArticleRecommendations"
+      (get_atmosphere_recommendations_body ?viewer ?limit ())
+    |> parse_atmosphere_skeleton ~field:"articles"
+
+  (** Recommended Atmosphere Explore Grain gallery skeleton via
+      [app.bsky.unspecced.getAtmosphereExploreGalleryRecommendations].
+      Optional [viewer] / [limit] map to the lexicon query. Items come
+      from [galleries]. *)
+  let get_atmosphere_explore_gallery_recommendations ?session ?host ?viewer
+      ?limit () : atmosphere_skeleton =
+    Client.get_json ?session ?host
+      "app.bsky.unspecced.getAtmosphereExploreGalleryRecommendations"
+      (get_atmosphere_recommendations_body ?viewer ?limit ())
+    |> parse_atmosphere_skeleton ~field:"galleries"
+
+  (** Atmosphere Explore tab (articles, publications, photos,
+      livestreams, apps) via [app.bsky.unspecced.getAtmosphereExploreTab].
+      Optional [langs] maps to the lexicon query. Works without a
+      session. *)
+  let get_atmosphere_explore_tab ?session ?host ?langs () :
+      atmosphere_explore_tab =
+    Client.get_json ?session ?host "app.bsky.unspecced.getAtmosphereExploreTab"
+      (get_atmosphere_explore_tab_body ?langs ())
+    |> parse_atmosphere_explore_tab
+
+  (** Hydrated Atmosphere activity recommendations via
+      [app.bsky.unspecced.getAtmosphereRecommendedActivity]. Optional
+      [limit] / [langs] map to the lexicon query. Works without a
+      session. *)
+  let get_atmosphere_recommended_activity ?session ?host ?limit ?langs () :
+      atmosphere_recommended_activity =
+    Client.get_json ?session ?host
+      "app.bsky.unspecced.getAtmosphereRecommendedActivity"
+      (get_atmosphere_recommended_activity_body ?limit ?langs ())
+    |> parse_atmosphere_recommended_activity
+
+  (** Hydrated view of one Atmosphere record via
+      [app.bsky.unspecced.getAtmosphereRecordView] (session required).
+      Optional [cid] pins the exact version. Missing or invisible
+      records return an empty view. *)
+  let get_atmosphere_record_view (s : Session.session) ~uri ?cid () :
+      atmosphere_record_view =
+    Client.get_json ~session:s "app.bsky.unspecced.getAtmosphereRecordView"
+      (get_atmosphere_record_view_body ~uri ?cid ())
+    |> parse_atmosphere_record_view
+
+  (** Hydrated views for up to 25 Atmosphere records via the
+      [app.bsky.unspecced.getAtmosphereRecordViews] procedure (session
+      required). Results are index-aligned with [records]. *)
+  let get_atmosphere_record_views (s : Session.session) ~records () :
+      atmosphere_record_views =
+    Client.post_json ~session:s "app.bsky.unspecced.getAtmosphereRecordViews"
+      (Yojson.Safe.to_string (get_atmosphere_record_views_body ~records))
+    |> parse_atmosphere_record_views
+
+  (** The session's Atmosphere activity timeline via
+      [app.bsky.unspecced.getAtmosphereTimeline] (session required).
+      Optional [cursor] maps to the lexicon query. *)
+  let get_atmosphere_timeline (s : Session.session) ?cursor () :
+      atmosphere_timeline =
+    Client.get_json ~session:s "app.bsky.unspecced.getAtmosphereTimeline"
+      (get_atmosphere_timeline_body ?cursor ())
+    |> parse_atmosphere_timeline
+
+  (** The session's pre-grouped Atmosphere activity timeline via
+      [app.bsky.unspecced.getAtmosphereTimelineV2] (session required).
+      Optional [cursor] maps to the lexicon query. *)
+  let get_atmosphere_timeline_v2 (s : Session.session) ?cursor () :
+      atmosphere_timeline_v2 =
+    Client.get_json ~session:s "app.bsky.unspecced.getAtmosphereTimelineV2"
+      (get_atmosphere_timeline_body ?cursor ())
+    |> parse_atmosphere_timeline_v2
 end
