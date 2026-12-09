@@ -164,6 +164,9 @@ module Jetstream = struct
     rev : string;
     cid : string option;
     record : Yojson.Safe.t option;
+    witnessed_at : string option;
+        (** When this instance witnessed the event (v2, microsecond
+            datetime): what a unix-microseconds [?cursor] resumes against. *)
   }
 
   type identity = {
@@ -171,6 +174,7 @@ module Jetstream = struct
     seq : int64;
     time : string;
     handle : string option;
+    witnessed_at : string option;
   }
 
   type account = {
@@ -179,9 +183,17 @@ module Jetstream = struct
     time : string;
     active : bool;
     status : string option;
+    witnessed_at : string option;
   }
 
-  type sync = { did : string; seq : int64; time : string; rev : string }
+  type sync = {
+    did : string;
+    seq : int64;
+    time : string;
+    rev : string;
+    witnessed_at : string option;
+  }
+
   type info = { name : string; message : string option }
 
   type event =
@@ -229,6 +241,7 @@ module Jetstream = struct
         (match Yojson.Safe.Util.member "record" json with
         | `Null -> None
         | other -> Some other);
+      witnessed_at = string_opt json "witnessedAt";
     }
 
   let parse_identity json : identity =
@@ -245,6 +258,7 @@ module Jetstream = struct
         (match string_opt inner "handle" with
         | Some _ as h -> h
         | None -> string_opt json "handle");
+      witnessed_at = string_opt json "witnessedAt";
     }
 
   let parse_account json : account =
@@ -265,6 +279,7 @@ module Jetstream = struct
         (match string_opt inner "status" with
         | Some _ as s -> s
         | None -> string_opt json "status");
+      witnessed_at = string_opt json "witnessedAt";
     }
 
   let parse_sync json : sync =
@@ -281,6 +296,7 @@ module Jetstream = struct
         (match string_opt inner "rev" with
         | Some r -> r
         | None -> string_member json "rev");
+      witnessed_at = string_opt json "witnessedAt";
     }
 
   let parse_info json : info =
@@ -300,6 +316,7 @@ module Jetstream = struct
         (match Yojson.Safe.Util.member "record" json with
         | `Null -> None
         | other -> Some other);
+      witnessed_at = None;
     }
 
   let parse_kind_payload kind json : event =
@@ -644,9 +661,6 @@ module Jetstream = struct
   let plan_snapshot_url ?(host = default_host) () =
     Printf.sprintf "https://%s/xrpc/network.bsky.jetstream.planSnapshot" host
 
-  let plan_backfill_url ?(host = default_host) () =
-    Printf.sprintf "https://%s/xrpc/network.bsky.jetstream.planBackfill" host
-
   let list_segments_url ?(host = default_host) ?cursor () =
     let qs =
       Cohttp_client.Cohttp_client.create_body_from_pairs
@@ -664,10 +678,12 @@ module Jetstream = struct
     Printf.sprintf "https://%s/xrpc/network.bsky.jetstream.getSegment?%s" host
       qs
 
+  (** [network.bsky.jetstream.getBlock] URL: block [index] of segment
+      [name], sent as the lexicon's [segment] / [blockIndex] params. *)
   let get_block_url ?(host = default_host) ~name ~index () =
     let qs =
       Cohttp_client.Cohttp_client.create_body_from_pairs
-        [ ("name", name); ("index", string_of_int index) ]
+        [ ("segment", name); ("blockIndex", string_of_int index) ]
     in
     Printf.sprintf "https://%s/xrpc/network.bsky.jetstream.getBlock?%s" host qs
 
@@ -961,136 +977,6 @@ module Jetstream = struct
       Lwt_main.run (Cohttp_client.Cohttp_client.get_with_status url headers)
     in
     parse_list_segments
-      (Yojson.Safe.from_string (classify_snapshot_status code body))
-
-  (** [POST planBackfill]. Same token / env / [~require_token] rules as
-      [try_plan_snapshot]. *)
-  let try_plan_backfill ?host ?token ?(require_token = false) ?getenv ?kinds
-      ?dids ?collections ?after_seq ?before_seq () : snapshot_plan =
-    let token = resolved_archive_token ~require_token ?token ?getenv () in
-    let url = plan_backfill_url ?host () in
-    let headers = snapshot_headers ?token () in
-    let data =
-      Yojson.Safe.to_string
-        (plan_snapshot_body ?kinds ?dids ?collections ?after_seq ?before_seq ())
-    in
-    let code, body =
-      Lwt_main.run
-        (Cohttp_client.Cohttp_client.post_with_status url data headers)
-    in
-    parse_snapshot_plan
-      (Yojson.Safe.from_string (classify_snapshot_status code body))
-
-  (* Operator timestamp import. Both methods are Bearer-gated by the
-     server's own configured token (401 without one), so they always
-     require [~token] or the archive env vars. *)
-
-  type import_status = {
-    job : string;
-    state : string;  (** [running], [complete], or [failed] (open set). *)
-    phase : string option;  (** [parse_bucket] or [apply] (open set). *)
-    error : string option;  (** Only when [state] is [failed]. *)
-    submitted_at : string option;
-    finished_at : string option;  (** Only for a terminal job. *)
-    bucketed : bool option;
-    segments_to_apply : int option;
-    segments_applied : int option;
-    rows_total : int option;
-    rows_valid : int option;
-    rows_rejected : int option;
-    segments_examined : int option;
-    segments_patched : int option;
-    rows_mutated : int option;
-    rows_matched_all_versions : int option;
-    rows_matched_specific : int option;
-    specific_cids_unmatched : int option;
-    rows_corrupt_offset : int option;
-  }
-
-  let import_timestamps_url ?(host = default_host) () =
-    Printf.sprintf "https://%s/xrpc/network.bsky.jetstream.importTimestamps"
-      host
-
-  let get_import_status_url ?(host = default_host) ?job () =
-    let qs =
-      Cohttp_client.Cohttp_client.create_body_from_pairs
-        (match job with Some j -> [ ("job", j) ] | None -> [])
-    in
-    let base =
-      Printf.sprintf "https://%s/xrpc/network.bsky.jetstream.getImportStatus"
-        host
-    in
-    if qs = "" then base else base ^ "?" ^ qs
-
-  (** Input for [network.bsky.jetstream.importTimestamps]: [path] names a
-      CSV staged on the server, inside its configured import directory. *)
-  let import_timestamps_body ~path : Yojson.Safe.t =
-    `Assoc [ ("path", `String path) ]
-
-  let parse_import_status json : import_status =
-    let int_opt field =
-      match Yojson.Safe.Util.member field json with
-      | `Int n -> Some n
-      | `Intlit s -> int_of_string_opt s
-      | _ -> None
-    in
-    {
-      job = string_member json "job";
-      state = string_member json "state";
-      phase = string_opt json "phase";
-      error = string_opt json "error";
-      submitted_at = string_opt json "submittedAt";
-      finished_at = string_opt json "finishedAt";
-      bucketed =
-        (match Yojson.Safe.Util.member "bucketed" json with
-        | `Bool b -> Some b
-        | _ -> None);
-      segments_to_apply = int_opt "segmentsToApply";
-      segments_applied = int_opt "segmentsApplied";
-      rows_total = int_opt "rowsTotal";
-      rows_valid = int_opt "rowsValid";
-      rows_rejected = int_opt "rowsRejected";
-      segments_examined = int_opt "segmentsExamined";
-      segments_patched = int_opt "segmentsPatched";
-      rows_mutated = int_opt "rowsMutated";
-      rows_matched_all_versions = int_opt "rowsMatchedAllVersions";
-      rows_matched_specific = int_opt "rowsMatchedSpecific";
-      specific_cids_unmatched = int_opt "specificCidsUnmatched";
-      rows_corrupt_offset = int_opt "rowsCorruptOffset";
-    }
-
-  (** Submit a timestamp-import job via
-      [network.bsky.jetstream.importTimestamps] and return its job id.
-      Operator only: raises [Archive_token_required] before HTTP when no
-      token is available. Errors such as [ImportInProgress] come back as
-      [Snapshot_http]. *)
-  let try_import_timestamps ?host ?token ?getenv ~path () : string =
-    let token = resolved_archive_token ~require_token:true ?token ?getenv () in
-    let headers = snapshot_headers ?token () in
-    let data = Yojson.Safe.to_string (import_timestamps_body ~path) in
-    let code, body =
-      Lwt_main.run
-        (Cohttp_client.Cohttp_client.post_with_status
-           (import_timestamps_url ?host ())
-           data headers)
-    in
-    string_member
-      (Yojson.Safe.from_string (classify_snapshot_status code body))
-      "job"
-
-  (** Status of import job [job] (default: the current or most recent job)
-      via [network.bsky.jetstream.getImportStatus]. Operator only, as
-      [try_import_timestamps]. *)
-  let try_get_import_status ?host ?token ?getenv ?job () : import_status =
-    let token = resolved_archive_token ~require_token:true ?token ?getenv () in
-    let headers = snapshot_headers ?token () in
-    let code, body =
-      Lwt_main.run
-        (Cohttp_client.Cohttp_client.get_with_status
-           (get_import_status_url ?host ?job ())
-           headers)
-    in
-    parse_import_status
       (Yojson.Safe.from_string (classify_snapshot_status code body))
 
   (* Sealed-segment columnar format (.jss v1). Public spec:
@@ -1419,11 +1305,18 @@ module Jetstream = struct
       List.iter (fun r -> Buffer.add_string buf r.payload) rows;
       Buffer.contents buf
 
+    (* Exact microseconds: whole seconds through Ptime, the remainder as
+       a picosecond span (a float of the full value can round). *)
     let time_of_us us =
-      let secs = Int64.to_float (Int64.div us 1_000_000L) in
-      match Ptime.of_float_s secs with
-      | None -> Printf.sprintf "%Ld" us
-      | Some t -> Ptime.to_rfc3339 ~frac_s:6 t
+      let secs = Int64.div us 1_000_000L and frac = Int64.rem us 1_000_000L in
+      match Ptime.of_float_s (Int64.to_float secs) with
+      | Some t when Int64.compare frac 0L >= 0 -> (
+          match
+            Ptime.add_span t (Ptime.Span.v (0, Int64.mul frac 1_000_000L))
+          with
+          | Some t -> Ptime.to_rfc3339 ~frac_s:6 ~tz_offset_s:0 t
+          | None -> Printf.sprintf "%Ld" us)
+      | _ -> Printf.sprintf "%Ld" us
 
     let row_to_event (r : row) : event =
       match r.kind with
@@ -1445,6 +1338,7 @@ module Jetstream = struct
               rev = r.rev;
               cid = None;
               record = None;
+              witnessed_at = Some (time_of_us r.witnessed_at);
             }
       | Identity ->
           `Identity
@@ -1453,6 +1347,7 @@ module Jetstream = struct
               seq = r.seq;
               time = time_of_us r.witnessed_at;
               handle = None;
+              witnessed_at = Some (time_of_us r.witnessed_at);
             }
       | Account ->
           `Account
@@ -1462,6 +1357,7 @@ module Jetstream = struct
               time = time_of_us r.witnessed_at;
               active = true;
               status = None;
+              witnessed_at = Some (time_of_us r.witnessed_at);
             }
       | Sync ->
           `Sync
@@ -1470,6 +1366,7 @@ module Jetstream = struct
               seq = r.seq;
               time = time_of_us r.witnessed_at;
               rev = r.rev;
+              witnessed_at = Some (time_of_us r.witnessed_at);
             }
 
     (* Sequential frame walk. Each frame is `block_len u64` + `block_len`
