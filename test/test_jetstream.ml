@@ -779,6 +779,53 @@ let test_jss_header_and_columnar _ =
   OUnit2.assert_equal 1 (List.length walked);
   OUnit2.assert_equal ~printer:Int64.to_string 42L (List.hd walked).seq
 
+let test_import_timestamps _ =
+  OUnit2.assert_equal
+    ~printer:(fun x -> x)
+    "https://jetstream.example/xrpc/network.bsky.jetstream.importTimestamps"
+    (Jetstream.import_timestamps_url ~host:"jetstream.example" ());
+  OUnit2.assert_equal
+    ~printer:(fun x -> x)
+    "https://jetstream.example/xrpc/network.bsky.jetstream.getImportStatus?job=j1"
+    (Jetstream.get_import_status_url ~host:"jetstream.example" ~job:"j1" ());
+  OUnit2.assert_equal
+    ~printer:(fun x -> x)
+    "https://jetstream.example/xrpc/network.bsky.jetstream.getImportStatus"
+    (Jetstream.get_import_status_url ~host:"jetstream.example" ());
+  OUnit2.assert_equal ~printer:Yojson.Safe.to_string
+    (`Assoc [ ("path", `String "ts.csv") ])
+    (Jetstream.import_timestamps_body ~path:"ts.csv");
+  let done_ =
+    Jetstream.parse_import_status
+      (Yojson.Safe.from_string
+         {|{"job":"j1","state":"complete","phase":"apply","submittedAt":"2026-12-01T00:00:00Z","finishedAt":"2026-12-01T00:05:00Z","bucketed":true,"segmentsToApply":3,"segmentsApplied":3,"rowsTotal":10,"rowsValid":9,"rowsRejected":1,"rowsMutated":9,"rowsCorruptOffset":0}|})
+  in
+  OUnit2.assert_equal "complete" done_.state;
+  OUnit2.assert_equal (Some "apply") done_.phase;
+  OUnit2.assert_equal (Some true) done_.bucketed;
+  OUnit2.assert_equal (Some 9) done_.rows_valid;
+  OUnit2.assert_equal (Some 0) done_.rows_corrupt_offset;
+  OUnit2.assert_equal None done_.error;
+  let running =
+    Jetstream.parse_import_status
+      (Yojson.Safe.from_string {|{"job":"j2","state":"running"}|})
+  in
+  OUnit2.assert_equal "j2" running.job;
+  OUnit2.assert_equal None running.finished_at;
+  OUnit2.assert_equal None running.segments_applied;
+  (* Operator-only: no token fails before any HTTP. *)
+  let no_env _ = None in
+  OUnit2.assert_bool "import needs a token"
+    (try
+       ignore (Jetstream.try_import_timestamps ~getenv:no_env ~path:"x" ());
+       false
+     with Jetstream.Archive_token_required _ -> true);
+  OUnit2.assert_bool "status needs a token"
+    (try
+       ignore (Jetstream.try_get_import_status ~getenv:no_env ());
+       false
+     with Jetstream.Archive_token_required _ -> true)
+
 let suite =
   "jetstream"
   >::: [
@@ -806,6 +853,7 @@ let suite =
          "test_get_zstd_dictionary_live" >:: test_get_zstd_dictionary_live;
          "test_subscribe_one_compress_live" >:: test_subscribe_one_compress_live;
          "test_jss_header_and_columnar" >:: test_jss_header_and_columnar;
+         "test_import_timestamps" >:: test_import_timestamps;
        ]
 
 let () = run_test_tt_main suite

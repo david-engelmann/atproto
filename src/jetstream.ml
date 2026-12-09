@@ -981,6 +981,118 @@ module Jetstream = struct
     parse_snapshot_plan
       (Yojson.Safe.from_string (classify_snapshot_status code body))
 
+  (* Operator timestamp import. Both methods are Bearer-gated by the
+     server's own configured token (401 without one), so they always
+     require [~token] or the archive env vars. *)
+
+  type import_status = {
+    job : string;
+    state : string;  (** [running], [complete], or [failed] (open set). *)
+    phase : string option;  (** [parse_bucket] or [apply] (open set). *)
+    error : string option;  (** Only when [state] is [failed]. *)
+    submitted_at : string option;
+    finished_at : string option;  (** Only for a terminal job. *)
+    bucketed : bool option;
+    segments_to_apply : int option;
+    segments_applied : int option;
+    rows_total : int option;
+    rows_valid : int option;
+    rows_rejected : int option;
+    segments_examined : int option;
+    segments_patched : int option;
+    rows_mutated : int option;
+    rows_matched_all_versions : int option;
+    rows_matched_specific : int option;
+    specific_cids_unmatched : int option;
+    rows_corrupt_offset : int option;
+  }
+
+  let import_timestamps_url ?(host = default_host) () =
+    Printf.sprintf "https://%s/xrpc/network.bsky.jetstream.importTimestamps"
+      host
+
+  let get_import_status_url ?(host = default_host) ?job () =
+    let qs =
+      Cohttp_client.Cohttp_client.create_body_from_pairs
+        (match job with Some j -> [ ("job", j) ] | None -> [])
+    in
+    let base =
+      Printf.sprintf "https://%s/xrpc/network.bsky.jetstream.getImportStatus"
+        host
+    in
+    if qs = "" then base else base ^ "?" ^ qs
+
+  (** Input for [network.bsky.jetstream.importTimestamps]: [path] names a
+      CSV staged on the server, inside its configured import directory. *)
+  let import_timestamps_body ~path : Yojson.Safe.t =
+    `Assoc [ ("path", `String path) ]
+
+  let parse_import_status json : import_status =
+    let int_opt field =
+      match Yojson.Safe.Util.member field json with
+      | `Int n -> Some n
+      | `Intlit s -> int_of_string_opt s
+      | _ -> None
+    in
+    {
+      job = string_member json "job";
+      state = string_member json "state";
+      phase = string_opt json "phase";
+      error = string_opt json "error";
+      submitted_at = string_opt json "submittedAt";
+      finished_at = string_opt json "finishedAt";
+      bucketed =
+        (match Yojson.Safe.Util.member "bucketed" json with
+        | `Bool b -> Some b
+        | _ -> None);
+      segments_to_apply = int_opt "segmentsToApply";
+      segments_applied = int_opt "segmentsApplied";
+      rows_total = int_opt "rowsTotal";
+      rows_valid = int_opt "rowsValid";
+      rows_rejected = int_opt "rowsRejected";
+      segments_examined = int_opt "segmentsExamined";
+      segments_patched = int_opt "segmentsPatched";
+      rows_mutated = int_opt "rowsMutated";
+      rows_matched_all_versions = int_opt "rowsMatchedAllVersions";
+      rows_matched_specific = int_opt "rowsMatchedSpecific";
+      specific_cids_unmatched = int_opt "specificCidsUnmatched";
+      rows_corrupt_offset = int_opt "rowsCorruptOffset";
+    }
+
+  (** Submit a timestamp-import job via
+      [network.bsky.jetstream.importTimestamps] and return its job id.
+      Operator only: raises [Archive_token_required] before HTTP when no
+      token is available. Errors such as [ImportInProgress] come back as
+      [Snapshot_http]. *)
+  let try_import_timestamps ?host ?token ?getenv ~path () : string =
+    let token = resolved_archive_token ~require_token:true ?token ?getenv () in
+    let headers = snapshot_headers ?token () in
+    let data = Yojson.Safe.to_string (import_timestamps_body ~path) in
+    let code, body =
+      Lwt_main.run
+        (Cohttp_client.Cohttp_client.post_with_status
+           (import_timestamps_url ?host ())
+           data headers)
+    in
+    string_member
+      (Yojson.Safe.from_string (classify_snapshot_status code body))
+      "job"
+
+  (** Status of import job [job] (default: the current or most recent job)
+      via [network.bsky.jetstream.getImportStatus]. Operator only, as
+      [try_import_timestamps]. *)
+  let try_get_import_status ?host ?token ?getenv ?job () : import_status =
+    let token = resolved_archive_token ~require_token:true ?token ?getenv () in
+    let headers = snapshot_headers ?token () in
+    let code, body =
+      Lwt_main.run
+        (Cohttp_client.Cohttp_client.get_with_status
+           (get_import_status_url ?host ?job ())
+           headers)
+    in
+    parse_import_status
+      (Yojson.Safe.from_string (classify_snapshot_status code body))
+
   (* Sealed-segment columnar format (.jss v1). Public spec:
      https://tangled.org/zat.dev/stream/blob/main/docs/jss-format-v1.md
      (condensed from bluesky-social/jetstream segment/*.go).

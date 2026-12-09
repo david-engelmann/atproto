@@ -896,7 +896,9 @@ module Chat = struct
     |> parse_accept
 
   (** Leave [convo_id] via [chat.bsky.convo.leaveConvo]. Hosted chat
-      service; always sends [atproto-proxy]. *)
+      service; always sends [atproto-proxy]. The service answers
+      [AlreadyLeftConvo] when the user already left and is not back in (a
+      new message restarts a direct conversation). *)
   let leave_convo (s : Session.session) ?proxy ~convo_id () : leave_result =
     Client.post_json ~session:s
       ~extra:(session_proxy_headers ?proxy s)

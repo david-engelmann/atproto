@@ -289,12 +289,42 @@ let test_label_value_definition_to_json _ =
   OUnit2.assert_equal None again.adult_only;
   OUnit2.assert_equal [] again.locales
 
+let test_label_record _ =
+  let r : Label.label_record =
+    {
+      uri = "at://did:plc:alice/com.example.groupPost/3k";
+      cid = None;
+      val_ = "spam";
+      cts = "2026-12-01T00:00:00.000Z";
+      exp = Some "2027-01-01T00:00:00.000Z";
+    }
+  in
+  let json = Label.label_record_to_json r in
+  OUnit2.assert_equal ~printer:Yojson.Safe.to_string
+    (Yojson.Safe.from_string
+       {|{"$type":"com.atproto.label.record","uri":"at://did:plc:alice/com.example.groupPost/3k","val":"spam","cts":"2026-12-01T00:00:00.000Z","exp":"2027-01-01T00:00:00.000Z"}|})
+    json;
+  OUnit2.assert_equal r (Label.parse_label_record json);
+  OUnit2.assert_bool "val over 128 bytes"
+    (try
+       ignore (Label.label_record_to_json { r with val_ = String.make 129 'x' });
+       false
+     with Failure _ -> true);
+  OUnit2.assert_bool "missing cts"
+    (try
+       ignore
+         (Label.parse_label_record
+            (Yojson.Safe.from_string {|{"uri":"at://x","val":"spam"}|}));
+       false
+     with Failure _ -> true)
+
 let suite =
   "suite"
   >::: [
          "test_query_labels" >:: test_query_labels;
          "test_query_labels_body" >:: test_query_labels_body;
          "test_self_labels" >:: test_self_labels;
+         "test_label_record" >:: test_label_record;
          "test_parse_label_value_definition"
          >:: test_parse_label_value_definition;
          "test_label_value_definition_to_json"
