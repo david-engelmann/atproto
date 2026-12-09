@@ -23,18 +23,30 @@ let rev2 = "3lbcq3p7ad22b"
 (* ---- NSIDs ---- *)
 
 let test_nsids_match_snapshot _ =
-  let j = Yojson.Safe.from_file "../lexicons/space-nsids.json" in
+  (* Every spaces NSID in the official pin, plus reserveKemKey. *)
+  let j = Yojson.Safe.from_file "../lexicons/official-nsids.json" in
   let open Yojson.Safe.Util in
-  assert_equal ~printer:pp "209184efa72fe60e6374bed5a8e9ad07bf9e0838"
-    (to_string (member "sha" j));
+  let is_space id =
+    List.exists
+      (fun prefix ->
+        String.length id > String.length prefix
+        && String.sub id 0 (String.length prefix) = prefix)
+      [
+        "com.atproto.space.";
+        "com.atproto.memberspace.";
+        "com.atproto.managedspace.";
+        "com.atproto.personalspace.";
+      ]
+    || id = "com.atproto.server.reserveKemKey"
+  in
   let ids =
     member "nsids" j |> to_list
     |> List.map (fun e -> to_string (member "id" e))
-    |> List.sort String.compare
+    |> List.filter is_space |> List.sort String.compare
   in
   assert_equal ~printer:(String.concat ", ") ids
     (List.sort String.compare Space_xrpc.all_nsids);
-  assert_equal (List.length ids) (to_int (member "nsid_count" j))
+  assert_equal 35 (List.length ids)
 
 (* ---- Bodies ---- *)
 

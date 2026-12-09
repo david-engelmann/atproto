@@ -1,17 +1,20 @@
 open OUnit2
 
-(* Drift gate for official lexicon NSIDs pinned at bluesky-social/atproto
-   f0d4877a03. Re-run scripts/gen-official-nsids.py against a newer
-   SHA to refresh lexicons/official-nsids.json; this test then fails until each
-   new NSID has a client helper, record builder, bundled permission-set, or an
-   explicit skip with a one-line reason. Hosted-only *servers* are not a reason
-   to skip a public client NSID (no OSS chat backend, no video transcoder,
-   no Tap host, no SMS gateway, no APNs/FCM push backend).
+(* Drift gate for official lexicon NSIDs. The canonical lexicons live in two
+   repositories: bluesky-social/atproto (com.atproto, tools.ozone), pinned at
+   ba4721bc41, and bluesky-social/bsky (app.bsky, chat.bsky, network.bsky),
+   pinned at cfaf2d9b0e. Re-run scripts/gen-official-nsids.py against newer
+   SHAs to refresh lexicons/official-nsids.json; this test then fails until
+   each new NSID has a client helper, record builder, bundled permission-set,
+   or an explicit skip with a one-line reason. Hosted-only *servers* are not a
+   reason to skip a public client NSID (no OSS chat backend, no video
+   transcoder, no Tap host, no SMS gateway, no APNs/FCM push backend).
 
    Wired as dune alias @lexicon-coverage (CI / `make lexicon-coverage`).
    Not part of @runtest or opam with-test. *)
 
-let expected_pin = "f0d4877a03dc8ede0d3e9a36d5b72ada63b5d2e0"
+let expected_pin = "ba4721bc410c3c3c9aba906497a3b24ba4f135d6"
+let expected_bsky_pin = "cfaf2d9b0efd573fa142e42bb7c05dc9af55be8a"
 
 let covered_types =
   [ "query"; "procedure"; "subscription"; "record"; "permission-set" ]
@@ -211,6 +214,7 @@ type skip = { id : string; reason : string }
 let load_official path =
   let json = Yojson.Safe.from_file path in
   let sha = string_field json "sha" in
+  let bsky_sha = string_field json "bsky_sha" in
   let nsid_count = int_field json "nsid_count" in
   let nsids =
     match Yojson.Safe.Util.member "nsids" json with
@@ -220,7 +224,7 @@ let load_official path =
           xs
     | _ -> failwith "manifest.nsids must be an array"
   in
-  (sha, nsid_count, nsids)
+  (sha, bsky_sha, nsid_count, nsids)
 
 let load_skips path =
   match Yojson.Safe.Util.member "skips" (Yojson.Safe.from_file path) with
@@ -242,12 +246,13 @@ let starts_with prefix s =
   String.length s >= n && String.sub s 0 n = prefix
 
 let test_official_nsid_coverage _ =
-  let sha, nsid_count, official =
+  let sha, bsky_sha, nsid_count, official =
     load_official (find_file "lexicons/official-nsids.json")
   in
   let skips = load_skips (find_file "lexicons/coverage-skips.json") in
   let implemented = implemented_nsids (find_src ()) in
   OUnit2.assert_equal ~printer:(fun x -> x) expected_pin sha;
+  OUnit2.assert_equal ~printer:(fun x -> x) expected_bsky_pin bsky_sha;
   OUnit2.assert_equal ~printer:string_of_int nsid_count (List.length official);
   List.iter
     (fun (e : official) ->

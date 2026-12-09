@@ -15,10 +15,6 @@
     {
       "id": "com.atproto.temp.fetchLabels",
       "reason": "Deprecated leftover; use Label.query_labels / subscribeLabels."
-    },
-    {
-      "id": "internal.bsky.actor.getProfiles",
-      "reason": "Service-to-service AppView query, not a public client surface."
     }
   ]
 }

@@ -92,7 +92,7 @@
   test_xrpc)
  (deps
   (glob_files fixtures/star/*.json)
-  %{project_root}/lexicons/space-nsids.json)
+  %{project_root}/lexicons/official-nsids.json)
  (libraries
   async
   core
