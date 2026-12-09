@@ -219,6 +219,12 @@ substitute for `git log`.
   inversion (`Firehose.verify_commit`) never matched `prevData` on the
   live network, and locally built trees never matched a PDS. The
   atproto-interop-tests commit-proof fixtures are now tests.
+- Without a session or `~host`, `com.atproto.repo.*`, `server.*`,
+  `temp.*`, and `identity.*` calls go to the entryway (`ATP_HOST`,
+  default `bsky.social`) instead of the public AppView, which answers
+  `describeRepo`, `listRecords`, `describeServer`, and the temp methods
+  with 501. `Repo.describe_repo_parsed ~repo ()` and friends work
+  without a host as documented (`Client.host_of` takes `?nsid`).
 - `Did_plc.resolve` fails on a DID the directory does not know (its
   404 `{"message": ...}` was parsed as an empty document), and
   `Did_web.resolve` fails on an HTTP error or a document whose `id` is

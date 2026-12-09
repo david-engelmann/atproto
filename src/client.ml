@@ -91,17 +91,42 @@ module Client = struct
     in
     Cohttp_client.create_headers_from_pairs pairs
 
-  let host_of ?session ?host () =
+  (* Without a session, repo / server / temp / identity methods go to the
+     entryway ([ATP_HOST], default bsky.social): the public AppView answers
+     describeRepo, listRecords, describeServer, and the temp methods with
+     501. Everything else defaults to the public AppView. *)
+  let sessionless_entryway_prefixes =
+    [
+      "com.atproto.repo.";
+      "com.atproto.server.";
+      "com.atproto.temp.";
+      "com.atproto.identity.";
+    ]
+
+  let starts_with prefix s =
+    String.length s >= String.length prefix
+    && String.sub s 0 (String.length prefix) = prefix
+
+  (** Host for a call: [host], else the session's PDS, else the entryway
+      ([ATP_HOST]) for [com.atproto.repo] / [server] / [temp] /
+      [identity] NSIDs, else the public AppView. *)
+  let host_of ?session ?host ?(nsid = "") () =
     match host with
     | Some h -> h
     | None -> (
         match session with
         | Some s -> s.Auth.atp_host
-        | None -> public_appview_host)
+        | None ->
+            if
+              List.exists
+                (fun p -> starts_with p nsid)
+                sessionless_entryway_prefixes
+            then Auth.atp_host_from_env
+            else public_appview_host)
 
   let nsid_url ?session ?host nsid =
     App.create_endpoint_url
-      (App.create_public_base_url ~host:(host_of ?session ?host ()) ())
+      (App.create_public_base_url ~host:(host_of ?session ?host ~nsid ()) ())
       nsid
 
   (* XRPC procedures with no output lexicon return an empty body. *)
@@ -156,7 +181,7 @@ module Client = struct
       from [session] or [bearer]; optional [host] and extra headers.
       Hosts with an explicit port (local stacks) stay on Cohttp. *)
   let get_json_h2 ?session ?host ?bearer ?(extra = []) nsid pairs =
-    let host = host_of ?session ?host () in
+    let host = host_of ?session ?host ~nsid () in
     if String.contains host ':' then
       get_json ?session ~host ?bearer ~extra nsid pairs
     else
@@ -171,7 +196,7 @@ module Client = struct
       from [session] or [bearer]; optional [host] and extra headers.
       Hosts with an explicit port (local stacks) stay on Cohttp. *)
   let post_json_h2 ?session ?host ?bearer ?(extra = []) nsid data =
-    let host = host_of ?session ?host () in
+    let host = host_of ?session ?host ~nsid () in
     if String.contains host ':' then
       post_json ?session ~host ?bearer ~extra nsid data
     else
