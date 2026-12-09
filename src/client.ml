@@ -109,35 +109,36 @@ module Client = struct
     let body = String.trim body in
     if body = "" then `Assoc [] else Yojson.Safe.from_string body
 
-  (** XRPC GET [nsid] with query [pairs]. Auth from [session] or
-      [bearer]; optional [host] and extra headers. *)
-  let get_json ?session ?host ?bearer ?(extra = []) nsid pairs =
-    let headers = request_headers ?session ?bearer ~extra () in
-    let url = nsid_url ?session ?host nsid in
-    let body = Cohttp_client.create_body_from_pairs pairs in
-    let resp =
-      Lwt_main.run
-        (Cohttp_client.get_request_with_body_and_headers url body headers)
-    in
-    json_of_body resp
+  (* Every helper below raises Error.Xrpc_error on HTTP status >= 400, so
+     an error body is never parsed as an empty result. *)
+  let body_if_ok ((status, body) : int * string) : string =
+    Error.Error.check_response ~status body;
+    body
 
-  (** XRPC GET [nsid] returning the raw body string. *)
+  (** XRPC GET [nsid] returning the raw body string. Auth from [session]
+      or [bearer]; optional [host] and extra headers. Raises
+      [Error.Error.Xrpc_error] on HTTP status 400 or above. *)
   let get_text ?session ?host ?bearer ?(extra = []) nsid pairs =
     let headers = request_headers ?session ?bearer ~extra () in
     let url = nsid_url ?session ?host nsid in
     let body = Cohttp_client.create_body_from_pairs pairs in
-    Lwt_main.run
-      (Cohttp_client.get_request_with_body_and_headers url body headers)
+    Lwt_main.run (Cohttp_client.get_with_status (url ^ "?" ^ body) headers)
+    |> body_if_ok
+
+  (** XRPC GET [nsid] with query [pairs]. Auth from [session] or
+      [bearer]; optional [host] and extra headers. Raises
+      [Error.Error.Xrpc_error] on HTTP status 400 or above. *)
+  let get_json ?session ?host ?bearer ?extra nsid pairs =
+    get_text ?session ?host ?bearer ?extra nsid pairs |> json_of_body
 
   (** XRPC POST [nsid] with JSON [data]. Auth from [session] or
-      [bearer]; optional [host] and extra headers. *)
+      [bearer]; optional [host] and extra headers. Raises
+      [Error.Error.Xrpc_error] on HTTP status 400 or above. *)
   let post_json ?session ?host ?bearer ?(extra = []) nsid data =
     let headers = request_headers ?session ?bearer ~extra () in
     let url = nsid_url ?session ?host nsid in
-    let resp =
-      Lwt_main.run (Cohttp_client.post_data_with_headers url data headers)
-    in
-    json_of_body resp
+    Lwt_main.run (Cohttp_client.post_with_status url data headers)
+    |> body_if_ok |> json_of_body
 
   let header_pairs ?session ?bearer ?(extra = []) () =
     Cohttp_client.application_json_setting_tuple
@@ -162,7 +163,8 @@ module Client = struct
       let headers = header_pairs ?session ?bearer ~extra () in
       let url = Http_client.xrpc_url ~host nsid ~query:pairs () in
       let resp = Http_client.run (Http_client.get url ~headers ()) in
-      json_of_body (Response.body_string resp)
+      (resp.Response.status_code, Response.body_string resp)
+      |> body_if_ok |> json_of_body
 
   (** XRPC POST [nsid] with JSON [data] via [Http_client] HTTP/2 TLS.
       For public HTTPS XRPC that needs status/response headers. Auth
@@ -178,7 +180,8 @@ module Client = struct
         Http_client.run
           (Http_client.xrpc_post ~host ~nsid ~headers ~body:data ())
       in
-      json_of_body (Response.body_string resp)
+      (resp.Response.status_code, Response.body_string resp)
+      |> body_if_ok |> json_of_body
 
   (* PDS accessJwt is at+jwt. AppView requires a service-auth JWT
      (com.atproto.server.getServiceAuth, aud=AppView DID, lxm=NSID).

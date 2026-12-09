@@ -10,6 +10,18 @@ open Atproto.Xrpc
 open Oauth
 open Ozone
 
+(* The library's XRPC helpers raise [Error.Xrpc_error] on HTTP errors.
+   Hops here branch on the error body (not served, TestNetwork policy),
+   so the raw helpers they call hand the error back as JSON instead. *)
+module Client = struct
+  include Client
+
+  let as_json f = try f () with Error.Xrpc_error (_, e) -> Error.to_json e
+
+  let get_json ?session ?host ?bearer ?extra nsid pairs =
+    as_json (fun () -> get_json ?session ?host ?bearer ?extra nsid pairs)
+end
+
 (* Live OAuth against official @atproto/dev-env TestNetwork (PDS oauth-provider).
    Serves a loopback client-metadata document, discovers the local AS, runs
    PAR + DPoP, then GET /oauth/authorize (document navigation). The HTML SPA

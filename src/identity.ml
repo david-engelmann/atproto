@@ -130,17 +130,15 @@ module Identity = struct
       Falls back to the PLC directory or did:web when the PDS returns
       [MethodNotImplemented] (common on PDS 0.5.x). *)
   let resolve_did ?host ?session (did : string) : Yojson.Safe.t =
-    let json =
+    match
       get_json ?host ?session
         (create_identity_endpoint "resolveDid")
         (resolve_did_body ~did)
-    in
-    if Error.Error.is_not_implemented_json json then
-      resolve_did_via_directory ?host ?session did
-    else
-      match Error.Error.check_for_error json with
-      | Some _ -> raise_xrpc json
-      | None -> json
+    with
+    | json -> raise_if_xrpc json
+    | exception Error.Error.Xrpc_error (_, e)
+      when Error.Error.is_not_implemented e ->
+        resolve_did_via_directory ?host ?session did
 
   (** Parsed {!resolve_did}: raw [didDoc] plus optional
       [Did_plc.did_document]. *)
@@ -236,17 +234,15 @@ module Identity = struct
   (** Resolve a handle or DID to [did], [handle], and optional [didDoc].
       Same XRPC-then-directory fallback as {!resolve_did}. *)
   let resolve_identity ?host ?session (identifier : string) : identity_info =
-    let json =
+    match
       get_json ?host ?session
         (create_identity_endpoint "resolveIdentity")
         (resolve_identity_query ~identifier)
-    in
-    if Error.Error.is_not_implemented_json json then
-      resolve_identity_via_directory ?host ?session identifier
-    else
-      match Error.Error.check_for_error json with
-      | Some _ -> raise_xrpc json
-      | None -> parse_identity_info json
+    with
+    | json -> raise_if_xrpc json |> parse_identity_info
+    | exception Error.Error.Xrpc_error (_, e)
+      when Error.Error.is_not_implemented e ->
+        resolve_identity_via_directory ?host ?session identifier
 
   (** JSON body for [com.atproto.identity.updateHandle]. *)
   let update_handle_body (handle : string) : Yojson.Safe.t =
