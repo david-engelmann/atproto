@@ -258,11 +258,9 @@ module Repo = struct
   let json_body_string (json : Yojson.Safe.t) : string =
     match json with `Assoc [] -> "" | j -> Yojson.Safe.to_string j
 
-  let post_repo_write (s : Session.session) (query_name : string)
+  let post_repo_write (s : Session.session) (endpoint : string)
       (body : Yojson.Safe.t) : string =
-    Client.Client.post_json ~session:s
-      (create_repo_endpoint query_name)
-      (Yojson.Safe.to_string body)
+    Client.Client.post_json ~session:s endpoint (Yojson.Safe.to_string body)
     |> json_body_string
 
   (** Create a record via [com.atproto.repo.createRecord]. [record] is a JSON
@@ -270,7 +268,8 @@ module Repo = struct
       inputs. Shares [create_record_body] with [create_record_json]. *)
   let create_record (s : Session.session) (repo : string) (collection : string)
       ?rkey ?(validate = true) ?swap_commit (record : string) : string =
-    post_repo_write s "createRecord"
+    post_repo_write s
+      (create_repo_endpoint "createRecord")
       (create_record_body ~repo ~collection ?rkey ~validate ?swap_commit
          (record_json_of_string record))
 
@@ -280,7 +279,8 @@ module Repo = struct
   let create_record_json (s : Session.session) (repo : string)
       (collection : string) ?rkey ?(validate = true) ?swap_commit
       (record : Yojson.Safe.t) : write_result =
-    post_repo_write s "createRecord"
+    post_repo_write s
+      (create_repo_endpoint "createRecord")
       (create_record_body ~repo ~collection ?rkey ~validate ?swap_commit record)
     |> Yojson.Safe.from_string |> parse_write_result
 
@@ -290,7 +290,8 @@ module Repo = struct
   let put_record (s : Session.session) (repo : string) (collection : string)
       ?rkey ?(validate = true) ?swap_record ?swap_commit (record : string) :
       string =
-    post_repo_write s "putRecord"
+    post_repo_write s
+      (create_repo_endpoint "putRecord")
       (put_record_body ~repo ~collection ?rkey ~validate ?swap_record
          ?swap_commit
          (record_json_of_string record))
@@ -301,7 +302,8 @@ module Repo = struct
   let put_record_json (s : Session.session) (repo : string)
       (collection : string) ?rkey ?(validate = true) ?swap_record ?swap_commit
       (record : Yojson.Safe.t) : write_result =
-    post_repo_write s "putRecord"
+    post_repo_write s
+      (create_repo_endpoint "putRecord")
       (put_record_body ~repo ~collection ?rkey ~validate ?swap_record
          ?swap_commit record)
     |> Yojson.Safe.from_string |> parse_write_result
@@ -331,7 +333,8 @@ module Repo = struct
       [delete_record_body] with callers that need the JSON. *)
   let delete_record (s : Session.session) (repo : string) (collection : string)
       ?swap_record ?swap_commit (rkey : string) : string =
-    post_repo_write s "deleteRecord"
+    post_repo_write s
+      (create_repo_endpoint "deleteRecord")
       (delete_record_body ~repo ~collection ~rkey ?swap_record ?swap_commit ())
 
   type write_op =
@@ -390,7 +393,8 @@ module Repo = struct
       [com.atproto.repo.applyWrites]. Returns the raw JSON body. *)
   let apply_writes (s : Session.session) ~repo ~writes ?validate ?swap_commit ()
       : string =
-    post_repo_write s "applyWrites"
+    post_repo_write s
+      (create_repo_endpoint "applyWrites")
       (apply_writes_body ~repo ~writes ?validate ?swap_commit ())
 
   (** Apply a batch of create/update/delete ops via

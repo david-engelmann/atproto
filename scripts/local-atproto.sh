@@ -11,7 +11,10 @@ COMPOSE=(docker compose -f "${COMPOSE_FILE}")
 PID_FILE="${DEV_DIR}/dev-env.pid"
 LOG_FILE="${DEV_DIR}/dev-env.log"
 ENV_FILE="${DEV_DIR}/generated.env"
-DEV_ENV_VERSION="${DEV_ENV_VERSION:-0.6.4}"
+# The pinned version is docker/dev-env/package.json (+ lockfile), which
+# Dependabot bumps; DEV_ENV_VERSION overrides it for a one-off run.
+PINNED_DEV_ENV_VERSION="$(sed -n 's/.*"@atproto\/dev-env": *"\([^"]*\)".*/\1/p' "${DEV_DIR}/package.json")"
+DEV_ENV_VERSION="${DEV_ENV_VERSION:-${PINNED_DEV_ENV_VERSION}}"
 
 PDS_HOST="${ATP_HOST:-localhost:2583}"
 APPVIEW_HOST="${ATP_APPVIEW_HOST:-localhost:2584}"
@@ -109,8 +112,10 @@ cmd_up() {
   fi
   "${COMPOSE[@]}" up -d --wait db_test redis_test
   mkdir -p "${DEV_DIR}"
-  if [[ ! -d "${DEV_DIR}/node_modules/@atproto/dev-env" ]]; then
-    (cd "${DEV_DIR}" && npm install --no-fund --no-audit "@atproto/dev-env@${DEV_ENV_VERSION}")
+  if [[ "${DEV_ENV_VERSION}" != "${PINNED_DEV_ENV_VERSION}" ]]; then
+    (cd "${DEV_DIR}" && npm install --no-fund --no-audit --no-save "@atproto/dev-env@${DEV_ENV_VERSION}")
+  elif [[ ! -d "${DEV_DIR}/node_modules/@atproto/dev-env" ]]; then
+    (cd "${DEV_DIR}" && npm ci --no-fund --no-audit)
   fi
   if [[ -f "${PID_FILE}" ]] && kill -0 "$(cat "${PID_FILE}")" 2>/dev/null; then
     log "dev-env already running (pid $(cat "${PID_FILE}"))"
@@ -260,7 +265,8 @@ Usage: scripts/local-atproto.sh <up|down|wait|account|env|logs>
   env      Print export lines for ATP_HOST / ATP_APPVIEW_HOST / ATP_AUTH / ozone
   logs     Show dev-env + compose logs
 
-Pinned package: @atproto/dev-env@0.6.4 (Node >= 22).
+Pinned package: @atproto/dev-env in docker/dev-env/package.json (Node >= 22);
+DEV_ENV_VERSION overrides it for one run.
 Chat is not part of TestNetwork (ozone.chatUrl is http://localhost:2590,
 "must run separate chat service"). No official OSS chat backend is started.
 EOF

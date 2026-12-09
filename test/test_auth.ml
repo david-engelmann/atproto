@@ -198,6 +198,7 @@ let suite =
          "test_sample_auth_with_jti_scope" >:: test_sample_auth_with_jti_scope;
          "test_sample_auth_with_jti_did" >:: test_sample_auth_with_jti_did;
          "test_sample_auth_with_jti_jti" >:: test_sample_auth_with_jti_jti;
+         "test_sample_auth_with_jti_token" >:: test_sample_auth_with_jti_token;
          "test_sample_auth_with_jti_refresh_token"
          >:: test_sample_auth_with_jti_refresh_token;
          "test_sample_auth_without_jti_exp" >:: test_sample_auth_without_jti_exp;
@@ -206,6 +207,8 @@ let suite =
          >:: test_sample_auth_without_jti_scope;
          "test_sample_auth_without_jti_did" >:: test_sample_auth_without_jti_did;
          "test_sample_auth_without_jti_jti" >:: test_sample_auth_without_jti_jti;
+         "test_sample_auth_without_jti_token"
+         >:: test_sample_auth_without_jti_token;
          "test_sample_auth_without_jti_refresh_token"
          >:: test_sample_auth_without_jti_refresh_token;
          "test_get_base_endpoint" >:: test_get_base_endpoint;
