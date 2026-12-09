@@ -40,9 +40,21 @@ module Oauth = struct
   let random_verifier ?(len = 64) () : string =
     if len < 43 || len > 128 then
       failwith "Oauth.random_verifier: PKCE verifier must be 43-128 chars";
-    Random.self_init ();
-    String.init len (fun _ ->
-        pkce_unreserved.[Random.int (String.length pkce_unreserved)])
+    Lazy.force ensure_rng;
+    (* Rejection sampling over CSPRNG bytes keeps the 66 characters
+       uniform. *)
+    let m = String.length pkce_unreserved in
+    let limit = 256 / m * m in
+    let buf = Buffer.create len in
+    while Buffer.length buf < len do
+      String.iter
+        (fun c ->
+          let b = Char.code c in
+          if b < limit && Buffer.length buf < len then
+            Buffer.add_char buf pkce_unreserved.[b mod m])
+        (Mirage_crypto_rng.generate len)
+    done;
+    Buffer.contents buf
 
   let pkce_challenge (verifier : string) : string =
     if String.length verifier < 43 || String.length verifier > 128 then
@@ -117,12 +129,7 @@ module Oauth = struct
 
   let random_jti () : string =
     Lazy.force ensure_rng;
-    Random.self_init ();
-    let bytes = Bytes.create 32 in
-    for i = 0 to 31 do
-      Bytes.set bytes i (Char.chr (Random.int 256))
-    done;
-    Base64url.encode (Bytes.to_string bytes)
+    Base64url.encode (Mirage_crypto_rng.generate 32)
 
   (** RFC 9449 DPoP proof (ES256, low-S). [htu] is the HTTP URI without
       query or fragment; optional [ath] / [nonce] for resource and
@@ -1903,10 +1910,5 @@ module Oauth = struct
 
   let random_csrf_token () : string =
     Lazy.force ensure_rng;
-    Random.self_init ();
-    let bytes = Bytes.create 12 in
-    for i = 0 to 11 do
-      Bytes.set bytes i (Char.chr (Random.int 256))
-    done;
-    hex_of_bytes (Bytes.to_string bytes)
+    hex_of_bytes (Mirage_crypto_rng.generate 12)
 end

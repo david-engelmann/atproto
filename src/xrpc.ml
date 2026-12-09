@@ -325,11 +325,7 @@ module Xrpc = struct
   (** Random [jti] (hex) for service-auth replay protection. *)
   let random_jti () : string =
     Lazy.force ensure_rng;
-    let buf = Bytes.create 16 in
-    for i = 0 to 15 do
-      Bytes.set buf i (Char.chr (Random.int 256))
-    done;
-    Hash.hex_encode (Bytes.to_string buf)
+    Hash.hex_encode (Mirage_crypto_rng.generate 16)
 
   let b64url_json json = Base64url.encode (Yojson.Safe.to_string json)
 

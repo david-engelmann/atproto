@@ -85,6 +85,35 @@ let test_k256_sign_verify_and_high_s _ =
       OUnit2.assert_bool "tampered r"
         (not (K256.verify ~key:pub (String.make 32 '\x01', s) digest))
 
+(* Deterministic RFC 6979 nonces: the widely published secp256k1 vectors
+   (as [@noble/secp256k1] produces them, low-S). *)
+let test_k256_rfc6979_vectors _ =
+  List.iter
+    (fun (d, msg, expected) ->
+      match K256.priv_of_octets (Hash.hex_decode d) with
+      | Error _ -> OUnit2.assert_failure "k256 priv rejected"
+      | Ok priv ->
+          let r, s = K256.sign ~key:priv (Hash.sha256 msg) in
+          OUnit2.assert_equal ~msg
+            ~printer:(fun x -> x)
+            expected
+            (Hash.hex_encode (r ^ s)))
+    [
+      ( String.make 63 '0' ^ "1",
+        "Satoshi Nakamoto",
+        "934b1ea10a4b3c1757e2b0c017d0b6143ce3c9a7e6a4a49860d7a6ab210ee3d82442ce9d2b916064108014783e923ec36b49743e2ffa1c4496f01a512aafd9e5"
+      );
+      ( String.make 63 '0' ^ "1",
+        "All those moments will be lost in time, like tears in rain. Time to \
+         die...",
+        "8600dbd41e348fe5c9465ab92d23e3db8b98b873beecd930736488696438cb6b547fe64427496db33bf66019dacbf0039c04199abb0122918601db38a72cfc21"
+      );
+      ( "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140",
+        "Satoshi Nakamoto",
+        "fd567d121db66e382991534ada77a6bd3106f0a1098c231e47993447cd6af2d06b39cd0eb1bc8603e159ef5c20a5c8ad685a45b06ce9bebed3f153d10d93bed5"
+      );
+    ]
+
 let test_rejects_not_did_key _ =
   OUnit2.assert_bool "accepted did:plc"
     (try
@@ -100,6 +129,7 @@ let suite =
          "test_k256_roundtrip" >:: test_k256_roundtrip;
          "test_k256_generator" >:: test_k256_generator;
          "test_k256_sign_verify_and_high_s" >:: test_k256_sign_verify_and_high_s;
+         "test_k256_rfc6979_vectors" >:: test_k256_rfc6979_vectors;
          "test_rejects_not_did_key" >:: test_rejects_not_did_key;
        ]
 
