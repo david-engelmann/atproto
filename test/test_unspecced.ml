@@ -1048,23 +1048,33 @@ let test_popular_live _ =
           (List.length gens.feeds > 0
           && String.length (List.hd gens.feeds).uri > 8))
   with exn ->
-    skip_if true ("getPopularFeedGenerators skipped: " ^ Printexc.to_string exn)
+    Public_live.skip_on_host_error "getPopularFeedGenerators skipped: " exn
 
 let test_get_post_thread_v2_live _ =
   Public_live.skip_unless_public ();
   try
     with_public_timeout (fun () ->
-        let page = Unspecced.search_posts_skeleton ~q:"atproto" ~limit:1 () in
-        match page.posts with
-        | [] -> skip_if true "no skeleton posts to thread"
-        | hd :: _ ->
+        (* searchPostsSkeleton is 501 on the public AppView; take the
+           anchor from an author feed instead. *)
+        let open Yojson.Safe.Util in
+        let feed =
+          Atproto.Client.Client.get_json "app.bsky.feed.getAuthorFeed"
+            [ ("actor", "bsky.app"); ("limit", "1") ]
+          |> member "feed" |> to_list
+        in
+        match feed with
+        | [] -> skip_if true "bsky.app author feed is empty"
+        | item :: _ ->
+            let anchor = item |> member "post" |> member "uri" |> to_string in
             let thread =
-              Unspecced.get_post_thread_v2 ~anchor:hd.uri ~below:2
-                ~branching_factor:3 ()
+              Unspecced.get_post_thread_v2 ~anchor ~below:2 ~branching_factor:3
+                ()
             in
-            OUnit2.assert_bool "thread v2 items" (List.length thread.thread >= 0))
-  with exn ->
-    skip_if true ("getPostThreadV2 skipped: " ^ Printexc.to_string exn)
+            OUnit2.assert_bool "anchor in thread v2"
+              (List.exists
+                 (fun (i : Unspecced.thread_item) -> i.uri = anchor)
+                 thread.thread))
+  with exn -> Public_live.skip_on_host_error "getPostThreadV2 skipped: " exn
 
 let test_search_posts_skeleton_live _ =
   Public_live.skip_unless_public ();
@@ -1078,7 +1088,7 @@ let test_search_posts_skeleton_live _ =
           | [] -> true
           | hd :: _ -> String.length hd.uri > 8))
   with exn ->
-    skip_if true ("searchPostsSkeleton skipped: " ^ Printexc.to_string exn)
+    Public_live.skip_on_host_error "searchPostsSkeleton skipped: " exn
 
 let suite =
   "unspecced"

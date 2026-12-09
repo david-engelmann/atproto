@@ -122,7 +122,7 @@ let test_get_config_live _ =
         let cfg = Ageassurance.get_config () in
         OUnit2.assert_bool "regions list parsed" (List.length cfg.regions >= 0))
   with exn ->
-    skip_if true ("ageassurance.getConfig skipped: " ^ Printexc.to_string exn)
+    Public_live.skip_on_host_error "ageassurance.getConfig skipped: " exn
 
 let test_get_state_auth_skipped _ =
   skip_if
@@ -133,7 +133,7 @@ let test_get_state_auth_skipped _ =
   try
     let bundle = Ageassurance.get_state s ~country_code:"US" () in
     OUnit2.assert_bool "status present" (String.length bundle.state.status > 0)
-  with exn -> skip_if true ("getState skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "getState skipped: " exn
 
 let suite =
   "ageassurance"

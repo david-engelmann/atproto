@@ -1055,8 +1055,26 @@ let test_get_feed_generator_live _ =
         let info = Feed.get_feed_generator ~feed:discover_feed () in
         OUnit2.assert_bool "generator uri"
           (String.length info.view.uri > 10 && info.view.did <> ""))
-  with exn ->
-    skip_if true ("getFeedGenerator skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "getFeedGenerator skipped: " exn
+
+(* Post editing: every post has at least its current version. *)
+let test_get_post_versions_live _ =
+  Public_live.skip_unless_public ();
+  try
+    with_public_timeout (fun () ->
+        let open Yojson.Safe.Util in
+        let feed =
+          Atproto.Client.Client.get_json "app.bsky.feed.getAuthorFeed"
+            [ ("actor", "bsky.app"); ("limit", "1") ]
+          |> member "feed" |> to_list
+        in
+        skip_if (feed = []) "bsky.app author feed is empty";
+        let uri = List.hd feed |> member "post" |> member "uri" |> to_string in
+        let versions = Feed.get_post_versions ~uri () in
+        OUnit2.assert_equal ~printer:(fun x -> x) uri versions.uri;
+        OUnit2.assert_bool "at least the current version"
+          (versions.versions <> []))
+  with exn -> Public_live.skip_on_host_error "getPostVersions skipped: " exn
 
 let test_search_posts_live _ =
   Public_live.skip_unless_public ();
@@ -1069,7 +1087,7 @@ let test_search_posts_live _ =
           match page.posts with
           | [] -> true
           | hd :: _ -> String.length hd.uri > 8))
-  with exn -> skip_if true ("searchPosts skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "searchPosts skipped: " exn
 
 let test_search_posts_v2_live _ =
   Public_live.skip_unless_public ();
@@ -1080,7 +1098,7 @@ let test_search_posts_v2_live _ =
             ~hashtags:[ "atproto" ] ()
         in
         OUnit2.assert_bool "search posts v2" (List.length page.posts >= 0))
-  with exn -> skip_if true ("searchPostsV2 skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "searchPostsV2 skipped: " exn
 
 let test_author_feed_filter_known_values _ =
   OUnit2.assert_equal
@@ -1111,7 +1129,7 @@ let test_get_author_feed_page_live _ =
             ~filter:Feed.filter_posts_no_replies ~include_pins:true ()
         in
         OUnit2.assert_bool "author feed page" (List.length page.feed >= 0))
-  with exn -> skip_if true ("getAuthorFeed skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "getAuthorFeed skipped: " exn
 
 let suite =
   "suite"
@@ -1150,6 +1168,7 @@ let suite =
          "test_author_feed_filter_known_values"
          >:: test_author_feed_filter_known_values;
          "test_get_feed_generator_live" >:: test_get_feed_generator_live;
+         "test_get_post_versions_live" >:: test_get_post_versions_live;
          "test_search_posts_live" >:: test_search_posts_live;
          "test_search_posts_v2_live" >:: test_search_posts_v2_live;
          "test_get_author_feed_page_live" >:: test_get_author_feed_page_live;

@@ -93,4 +93,64 @@ module Error = struct
     match error_type with
     | `RateLimitExceeded e -> failwith ("RateLimitExceeded: " ^ e.message)
     | `Xrpc e -> failwith (to_string e)
+
+  (** The XRPC error body for [e]: [{"error": ..., "message": ...}]
+      ([message] omitted when empty). *)
+  let to_json (e : t) : Yojson.Safe.t =
+    `Assoc
+      ((("error", `String e.error) :: [])
+      @ if e.message = "" then [] else [ ("message", `String e.message) ])
+
+  exception Xrpc_error of int * t
+  (** Raised by the [Client] XRPC helpers, and so by every typed wrapper
+      built on them ([Feed], [Actor], [Chat], [Ozone], ...), when the host
+      answers with HTTP status 400 or above. The status comes first; the
+      error comes from the XRPC error body, for example
+      [Xrpc_error (401, { error = "ExpiredToken"; _ })].
+
+      Without this, an error body would be parsed as an empty result. *)
+
+  (** XRPC error name for an HTTP [status] whose body is not an XRPC
+      error object (names follow the official [@atproto/xrpc] client). *)
+  let name_of_status = function
+    | 400 -> "InvalidRequest"
+    | 401 -> "AuthenticationRequired"
+    | 403 -> "Forbidden"
+    | 404 -> "XRPCNotSupported"
+    | 406 -> "NotAcceptable"
+    | 413 -> "PayloadTooLarge"
+    | 415 -> "UnsupportedMediaType"
+    | 429 -> "RateLimitExceeded"
+    | 500 -> "InternalServerError"
+    | 501 -> "MethodNotImplemented"
+    | 502 -> "UpstreamFailure"
+    | 503 -> "NotEnoughResources"
+    | 504 -> "UpstreamTimeout"
+    | s when s >= 500 -> "InternalServerError"
+    | _ -> "InvalidRequest"
+
+  (** The error for an HTTP [status] and response [body]: the XRPC error
+      object when the body is one, otherwise {!name_of_status} with the
+      start of a non-HTML body as [message]. *)
+  let of_response ~status (body : string) : t =
+    match of_body body with
+    | Some e -> e
+    | None ->
+        let body = String.trim body in
+        let message =
+          if body = "" || body.[0] = '<' then ""
+          else if String.length body > 200 then String.sub body 0 200 ^ "..."
+          else body
+        in
+        { error = name_of_status status; message }
+
+  (** Raise {!Xrpc_error} when [status] is 400 or above. *)
+  let check_response ~status (body : string) : unit =
+    if status >= 400 then raise (Xrpc_error (status, of_response ~status body))
+
+  let () =
+    Printexc.register_printer (function
+      | Xrpc_error (status, e) ->
+          Some (Printf.sprintf "Xrpc_error(%d, %s)" status (to_string e))
+      | _ -> None)
 end

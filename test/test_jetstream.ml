@@ -461,7 +461,7 @@ let test_snapshot_gated_live _ =
             (code = 401 || code = 403)
       | Jetstream.Snapshot_http (code, _) ->
           skip_if true (Printf.sprintf "planSnapshot HTTP %d" code)
-      | exn -> skip_if true ("planSnapshot skipped: " ^ Printexc.to_string exn))
+      | exn -> Public_live.skip_on_host_error "planSnapshot skipped: " exn)
 
 let live_post_filter =
   {
@@ -659,7 +659,7 @@ let test_get_zstd_dictionary_live _ =
             OUnit2.assert_failure
               "getZstdDictionary returned bytes that are not a zstd dictionary"
       with exn ->
-        skip_if true ("getZstdDictionary skipped: " ^ Printexc.to_string exn))
+        Public_live.skip_on_host_error "getZstdDictionary skipped: " exn)
 
 let test_subscribe_one_compress_live _ =
   Public_live.skip_unless_public ();
@@ -674,7 +674,7 @@ let test_subscribe_one_compress_live _ =
     (fun () ->
       (try ignore (Jetstream.try_get_zstd_dictionary ())
        with exn ->
-         skip_if true ("getZstdDictionary skipped: " ^ Printexc.to_string exn));
+         Public_live.skip_on_host_error "getZstdDictionary skipped: " exn);
       try
         let ev =
           Jetstream.subscribe_one ~compress:true
@@ -715,8 +715,7 @@ let test_subscribe_one_compress_live _ =
                 (Printf.sprintf "jetstream compressed skipped: handshake %d %s"
                    code body))
       | exn ->
-          skip_if true
-            ("jetstream compressed skipped: " ^ Printexc.to_string exn))
+          Public_live.skip_on_host_error "jetstream compressed skipped: " exn)
 
 let test_jss_header_and_columnar _ =
   let open Jetstream.Jss in

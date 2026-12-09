@@ -50,7 +50,7 @@ In a dependent `dune` stanza:
 (libraries atproto)
 ```
 
-`opam install atproto`, `opam pin`, and `opam install .` run `dune build -p atproto` and install the public `atproto` library. Release notes: [CHANGELOG.md](CHANGELOG.md). Official lexicons stay pinned at bluesky-social/atproto [`f0d4877a`](https://github.com/bluesky-social/atproto/commit/f0d4877a03dc8ede0d3e9a36d5b72ada63b5d2e0).
+`opam install atproto`, `opam pin`, and `opam install .` run `dune build -p atproto` and install the public `atproto` library. Release notes: [CHANGELOG.md](CHANGELOG.md). Official lexicon pins are under [Client only](#client-only).
 
 ## Documentation
 

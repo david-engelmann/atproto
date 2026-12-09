@@ -1,5 +1,7 @@
 open OUnit2
 open Atproto.Error
+open Atproto.Cohttp_client
+open Atproto.Client
 
 let test_parse_rate_limit _ =
   let json =
@@ -64,6 +66,121 @@ let test_is_not_served _ =
        (Error.is_not_served
           { error = "InvalidRequest"; message = "bad query param" }))
 
+let test_of_response _ =
+  let e =
+    Error.of_response ~status:401
+      {|{"error":"ExpiredToken","message":"Token has expired"}|}
+  in
+  assert_equal ~printer:(fun x -> x) "ExpiredToken" e.error;
+  assert_equal ~printer:(fun x -> x) "Token has expired" e.message;
+  let e =
+    Error.of_response ~status:403 "<html><head><title>403 Forbidden</title>"
+  in
+  assert_equal ~printer:(fun x -> x) "Forbidden" e.error;
+  assert_equal ~printer:(fun x -> x) "" e.message;
+  let e = Error.of_response ~status:502 "upstream down\n" in
+  assert_equal ~printer:(fun x -> x) "UpstreamFailure" e.error;
+  assert_equal ~printer:(fun x -> x) "upstream down" e.message;
+  assert_equal
+    ~printer:(fun x -> x)
+    "InvalidRequest" (Error.of_response ~status:418 "").error
+
+let test_check_response _ =
+  Error.check_response ~status:200 {|{"error":"not an error on 2xx"}|};
+  match Error.check_response ~status:429 {|{"error":"RateLimitExceeded"}|} with
+  | () -> assert_failure "429 should raise"
+  | exception Error.Xrpc_error (429, e) ->
+      assert_equal ~printer:(fun x -> x) "RateLimitExceeded" e.error;
+      assert_equal
+        ~printer:(fun x -> x)
+        "Xrpc_error(429, RateLimitExceeded)"
+        (Printexc.to_string (Error.Xrpc_error (429, e)))
+
+let test_to_json_roundtrip _ =
+  let e = { Error.error = "InvalidRequest"; message = "bad cursor" } in
+  assert_equal (Some e)
+    (Error.of_body (Yojson.Safe.to_string (Error.to_json e)));
+  assert_equal
+    (Some { Error.error = "NotFound"; message = "" })
+    (Error.of_body
+       (Yojson.Safe.to_string
+          (Error.to_json { Error.error = "NotFound"; message = "" })))
+
+(* One-shot HTTP/1.1 server in a child process: answers each connection
+   with the next canned [status, content-type, body]. *)
+let with_http_server responses f =
+  let sock = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
+  Unix.setsockopt sock Unix.SO_REUSEADDR true;
+  Unix.bind sock (Unix.ADDR_INET (Unix.inet_addr_loopback, 0));
+  Unix.listen sock 8;
+  let port =
+    match Unix.getsockname sock with
+    | Unix.ADDR_INET (_, p) -> p
+    | _ -> assert false
+  in
+  match Unix.fork () with
+  | 0 ->
+      List.iter
+        (fun (status, ctype, body) ->
+          let c, _ = Unix.accept sock in
+          let buf = Bytes.create 65536 in
+          ignore (Unix.read c buf 0 (Bytes.length buf));
+          let resp =
+            Printf.sprintf
+              "HTTP/1.1 %d X\r\n\
+               Content-Type: %s\r\n\
+               Content-Length: %d\r\n\
+               Connection: close\r\n\
+               \r\n\
+               %s"
+              status ctype (String.length body) body
+          in
+          ignore (Unix.write_substring c resp 0 (String.length resp));
+          Unix.close c)
+        responses;
+      Unix._exit 0
+  | pid ->
+      Unix.close sock;
+      Fun.protect
+        ~finally:(fun () ->
+          (try Unix.kill pid Sys.sigkill with Unix.Unix_error _ -> ());
+          ignore (Unix.waitpid [] pid))
+        (fun () -> f (Printf.sprintf "http://127.0.0.1:%d/xrpc/" port))
+
+(* The Client helpers every typed wrapper uses: HTTP errors raise
+   [Xrpc_error] instead of reaching a parser as an empty result. *)
+let test_client_raises_on_http_error _ =
+  let json = "application/json" in
+  with_http_server
+    [
+      (200, json, {|{"uri":"at://x","versions":[]}|});
+      (401, json, {|{"error":"ExpiredToken","message":"Token has expired"}|});
+      (403, "text/html", "<html><body>403 Forbidden</body></html>");
+    ]
+    (fun base ->
+      let headers = Cohttp_client.create_headers_from_pairs [] in
+      let get nsid =
+        Lwt_main.run (Cohttp_client.get_with_status (base ^ nsid) headers)
+        |> Client.body_if_ok |> Client.json_of_body
+      in
+      let post nsid =
+        Lwt_main.run (Cohttp_client.post_with_status (base ^ nsid) "{}" headers)
+        |> Client.body_if_ok |> Client.json_of_body
+      in
+      assert_equal
+        ~printer:(fun x -> x)
+        "at://x"
+        (Client.string_member (get "app.bsky.feed.getPostVersions") "uri");
+      (match get "app.bsky.feed.getTimeline" with
+      | _ -> assert_failure "401 should raise"
+      | exception Error.Xrpc_error (401, e) ->
+          assert_equal ~printer:(fun x -> x) "ExpiredToken" e.error;
+          assert_equal ~printer:(fun x -> x) "Token has expired" e.message);
+      match post "app.bsky.feed.sendInteractions" with
+      | _ -> assert_failure "403 should raise"
+      | exception Error.Xrpc_error (403, e) ->
+          assert_equal ~printer:(fun x -> x) "Forbidden" e.error)
+
 let suite =
   "error"
   >::: [
@@ -73,6 +190,10 @@ let suite =
          "test_to_string" >:: test_to_string;
          "test_is_not_implemented" >:: test_is_not_implemented;
          "test_is_not_served" >:: test_is_not_served;
+         "test_of_response" >:: test_of_response;
+         "test_check_response" >:: test_check_response;
+         "test_to_json_roundtrip" >:: test_to_json_roundtrip;
+         "test_client_raises_on_http_error" >:: test_client_raises_on_http_error;
        ]
 
 let () = run_test_tt_main suite

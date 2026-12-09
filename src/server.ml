@@ -206,8 +206,9 @@ module Server = struct
 
   (** Email a deletion token via [com.atproto.server.requestAccountDelete]. *)
   let request_account_delete (s : Session.session) : string =
+    (* No input lexicon: the PDS rejects any request body. *)
     Client.Client.post_json ~session:s "com.atproto.server.requestAccountDelete"
-      (Yojson.Safe.to_string (request_account_delete_body ()))
+      ""
     |> Yojson.Safe.to_string
 
   (** Request a reset email via [com.atproto.server.requestPasswordReset]. *)
@@ -428,7 +429,7 @@ module Server = struct
   let request_email_confirmation (s : Session.session) : unit =
     ignore
       (Client.Client.post_json ~session:s
-         "com.atproto.server.requestEmailConfirmation" "{}")
+         "com.atproto.server.requestEmailConfirmation" "")
 
   type email_update = { token_required : bool }
 
@@ -444,7 +445,7 @@ module Server = struct
       [com.atproto.server.requestEmailUpdate]. *)
   let request_email_update (s : Session.session) : email_update =
     Client.Client.post_json ~session:s "com.atproto.server.requestEmailUpdate"
-      (Yojson.Safe.to_string (request_email_update_body ()))
+      ""
     |> parse_email_update
 
   (** Update account email via [com.atproto.server.updateEmail]. *)

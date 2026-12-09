@@ -44,8 +44,7 @@ let test_get_latest_commit_public _ =
           (String.length commit.cid > 0);
         OUnit2.assert_bool "latest commit rev empty"
           (String.length commit.rev > 0))
-  with exn ->
-    skip_if true ("getLatestCommit skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "getLatestCommit skipped: " exn
 
 let test_list_blobs_public _ =
   Public_live.skip_unless_public ();
@@ -56,7 +55,7 @@ let test_list_blobs_public _ =
         let blobs = Sync.list_blobs ~host ~limit:5 ident.did in
         OUnit2.assert_bool "listBlobs should return a list"
           (List.length blobs.cids >= 0))
-  with exn -> skip_if true ("listBlobs skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "listBlobs skipped: " exn
 
 let test_get_head _ =
   skip_without_auth ();
@@ -65,7 +64,7 @@ let test_get_head _ =
     let ident = public_actor () in
     let head = Sync.get_head test_session ident.did in
     OUnit2.assert_bool "Sync Head is empty" (head <> "")
-  with exn -> skip_if true ("get_head skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "get_head skipped: " exn
 
 let test_get_repo_car _ =
   skip_without_auth ();
@@ -77,7 +76,7 @@ let test_get_repo_car _ =
     OUnit2.assert_bool "CAR roots missing"
       (match Car.root car with Some _ -> true | None -> false);
     OUnit2.assert_bool "CAR has no blocks" (List.length car.blocks > 0)
-  with exn -> skip_if true ("getRepo skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "getRepo skipped: " exn
 
 let test_list_repos _ =
   skip_without_auth ();
@@ -86,7 +85,7 @@ let test_list_repos _ =
     let repos = Sync.list_repos ~session:test_session ~limit:5 () in
     OUnit2.assert_bool "listRepos returned no items"
       (List.length repos.repos >= 0)
-  with exn -> skip_if true ("listRepos skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "listRepos skipped: " exn
 
 let test_parse_repo_status _ =
   let json =
@@ -216,8 +215,7 @@ let test_get_record_proof_public _ =
         OUnit2.assert_bool "profile proof cid"
           (String.length (Cid.to_string cid) > 8);
         OUnit2.assert_bool "profile bytes" (String.length bytes > 0))
-  with exn ->
-    skip_if true ("getRecord proof skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "getRecord proof skipped: " exn
 
 let test_get_repo_status_public _ =
   Public_live.skip_unless_public ();
@@ -227,7 +225,7 @@ let test_get_repo_status_public _ =
         let host = public_pds_host ident in
         let st = Sync.get_repo_status ~host ident.did in
         OUnit2.assert_equal ~printer:(fun x -> x) ident.did st.did)
-  with exn -> skip_if true ("getRepoStatus skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "getRepoStatus skipped: " exn
 
 let suite =
   "sync"

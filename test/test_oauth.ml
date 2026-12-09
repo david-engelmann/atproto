@@ -687,9 +687,8 @@ let test_live_as_metadata _ =
           ~printer:(fun x -> x)
           "https://bsky.social" meta.issuer
       with exn ->
-        skip_if true
-          ("oauth authorization-server metadata skipped: "
-         ^ Printexc.to_string exn))
+        Public_live.skip_on_host_error
+          "oauth authorization-server metadata skipped: " exn)
 
 let test_xrpc_url_and_service_auth_parse _ =
   OUnit2.assert_equal

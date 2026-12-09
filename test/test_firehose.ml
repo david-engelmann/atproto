@@ -477,7 +477,7 @@ let test_subscribe_live _ =
         | `Error _ ->
             OUnit2.assert_bool "decoded a subscribeRepos frame" true
       with exn ->
-        skip_if true ("subscribeRepos skipped: " ^ Printexc.to_string exn))
+        Public_live.skip_on_host_error "subscribeRepos skipped: " exn)
 
 let test_subscribe_invert_live _ =
   Public_live.skip_unless_public ();
@@ -500,14 +500,17 @@ let test_subscribe_invert_live _ =
                 try
                   Firehose.verify_commit c;
                   found := true
-                with exn ->
-                  skip_if true ("live invert skipped: " ^ Printexc.to_string exn)
-                )
+                with
+                | Failure m as exn when m = "timeout" -> raise exn
+                | exn ->
+                    assert_failure
+                      ("live #commit failed inductive verification: "
+                     ^ Printexc.to_string exn))
             | _ -> ());
         skip_if (not !found)
           "subscribeRepos produced no invertible #commit in the sample window"
       with exn ->
-        skip_if true ("subscribeRepos invert skipped: " ^ Printexc.to_string exn))
+        Public_live.skip_on_host_error "subscribeRepos invert skipped: " exn)
 
 let test_validate_limits _ =
   let cid = Cid.of_digest (String.make 32 '\x03') in

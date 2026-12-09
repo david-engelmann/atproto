@@ -51,11 +51,11 @@ let test_parse_document _ =
 let test_resolve_live _ =
   Public_live.skip_unless_public ();
   try
-    let doc = Did_web.resolve "did:web:w3c-ccg.github.io" in
+    let doc = Did_web.resolve "did:web:api.bsky.app" in
     OUnit2.assert_bool "did:web document id"
       (String.length doc.id >= 8 && String.sub doc.id 0 8 = "did:web:")
   with exn ->
-    skip_if true ("did:web live resolve skipped: " ^ Printexc.to_string exn)
+    Public_live.skip_on_host_error "did:web live resolve skipped: " exn
 
 let suite =
   "did_web"

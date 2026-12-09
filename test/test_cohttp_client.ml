@@ -18,7 +18,7 @@ let test_cohttp_client_get_optional _ =
     let body = Lwt_main.run (Cohttp_client.get_host "example.com" 80) in
     OUnit2.assert_bool "example.com body is empty" (body <> "")
   with exn ->
-    skip_if true ("optional HTTP smoke test skipped: " ^ Printexc.to_string exn)
+    Public_live.skip_on_host_error "optional HTTP smoke test skipped: " exn
 
 let suite =
   "cohttp_client"

@@ -142,7 +142,7 @@ let test_get_services_live _ =
         OUnit2.assert_bool "labeler view"
           (List.length svcs.views > 0
           && String.length (List.hd svcs.views).uri > 8))
-  with exn -> skip_if true ("getServices skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "getServices skipped: " exn
 
 let suite =
   "labeler"

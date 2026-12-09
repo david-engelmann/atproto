@@ -1,5 +1,6 @@
 open OUnit2
 open Atproto.Temp
+open Atproto.Error
 
 let with_public_timeout ?(seconds = 20) f =
   let old =
@@ -108,11 +109,14 @@ let test_check_handle_live _ =
   Public_live.skip_unless_public ();
   try
     with_public_timeout (fun () ->
-        let check = Temp.check_handle_availability ~handle:"jay.bsky.team" () in
+        let check =
+          Temp.check_handle_availability ~host:"bsky.social"
+            ~handle:"jay.bsky.team" ()
+        in
         OUnit2.assert_equal ~printer:(fun x -> x) "jay.bsky.team" check.handle;
         match check.result with `Unavailable _ | `Available | `Unknown _ -> ())
   with exn ->
-    skip_if true ("checkHandleAvailability skipped: " ^ Printexc.to_string exn)
+    Public_live.skip_on_host_error "checkHandleAvailability skipped: " exn
 
 let test_check_signup_queue_live _ =
   Public_live.skip_unless_public ();
@@ -120,19 +124,21 @@ let test_check_signup_queue_live _ =
     with_public_timeout (fun () ->
         let queue = Temp.check_signup_queue ~host:"bsky.social" () in
         OUnit2.assert_bool "activated parsed" (queue.activated || true))
-  with exn ->
-    skip_if true ("checkSignupQueue skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "checkSignupQueue skipped: " exn
 
+(* Real refs are minted per OAuth request, so ask for an unknown one and
+   check the typed XRPC error comes back (not an empty [scope]). *)
 let test_dereference_scope_live _ =
   Public_live.skip_unless_public ();
-  try
+  match
     with_public_timeout (fun () ->
-        let deref =
-          Temp.dereference_scope ~host:"bsky.social" ~scope:"ref:example" ()
-        in
-        OUnit2.assert_bool "scope parsed" (String.length deref.scope > 0))
-  with exn ->
-    skip_if true ("dereferenceScope skipped: " ^ Printexc.to_string exn)
+        Temp.dereference_scope ~host:"bsky.social" ~scope:"ref:example" ())
+  with
+  | deref -> assert_failure ("unknown scope ref dereferenced to " ^ deref.scope)
+  | exception Error.Xrpc_error (400, e) ->
+      assert_equal ~printer:(fun x -> x) "InvalidScopeReference" e.error
+  | exception exn ->
+      Public_live.skip_on_host_error "dereferenceScope skipped: " exn
 
 let suite =
   "temp"

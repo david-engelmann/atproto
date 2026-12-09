@@ -3,6 +3,7 @@ open Atproto.Session
 open Atproto.Auth
 open Atproto.Repo
 open Atproto.Tid
+open Atproto.Client
 
 let create_test_session _ =
   let username, password = Auth.username_and_password_from_env in
@@ -465,9 +466,25 @@ let test_import_repo_url _ =
     (let n = String.length url in
      n > 10 && String.sub url (n - 10) 10 = "importRepo")
 
+(* Sessionless repo reads go to the entryway: the public AppView answers
+   describeRepo / listRecords with 501. *)
+let test_default_hosts _ =
+  let p x = x in
+  assert_equal ~printer:p Auth.atp_host_from_env
+    (Client.host_of ~nsid:"com.atproto.repo.describeRepo" ());
+  assert_equal ~printer:p Auth.atp_host_from_env
+    (Client.host_of ~nsid:"com.atproto.server.describeServer" ());
+  assert_equal ~printer:p Client.public_appview_host
+    (Client.host_of ~nsid:"app.bsky.feed.getTimeline" ());
+  assert_equal ~printer:p Client.public_appview_host
+    (Client.host_of ~nsid:"com.atproto.label.queryLabels" ());
+  assert_equal ~printer:p "pds.example"
+    (Client.host_of ~host:"pds.example" ~nsid:"app.bsky.feed.getTimeline" ())
+
 let suite =
   "suite"
   >::: [
+         "test_default_hosts" >:: test_default_hosts;
          "test_describe_repo" >:: test_describe_repo;
          "test_repo_query_bodies" >:: test_repo_query_bodies;
          "test_create_put_record_json_body" >:: test_create_put_record_json_body;

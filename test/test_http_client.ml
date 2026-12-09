@@ -115,7 +115,7 @@ let test_getaddrinfo _ =
       ( Http_client.get_addr_info "public.api.bsky.app" 443 >>= fun addrs ->
         OUnit2.assert_bool "resolved at least one A record" (addrs <> []);
         Lwt.return_unit )
-  with exn -> skip_if true ("getaddrinfo skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "getaddrinfo skipped: " exn
 
 let test_live_h2_xrpc _ =
   Public_live.skip_unless_public ();
@@ -135,7 +135,7 @@ let test_live_h2_xrpc _ =
       | `String did -> OUnit2.assert_bool "resolved did" (String.length did > 8)
       | _ -> OUnit2.assert_failure "resolveHandle 200 without did");
       OUnit2.assert_bool "kept response headers" (resp.headers <> []))
-  with exn -> skip_if true ("HTTP/2 XRPC skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "HTTP/2 XRPC skipped: " exn
 
 let test_live_h2_post_status _ =
   Public_live.skip_unless_public ();
@@ -150,7 +150,7 @@ let test_live_h2_post_status _ =
     OUnit2.assert_bool "HTTP/2 POST returned a status"
       (resp.status_code >= 400 && resp.status_code < 600);
     OUnit2.assert_bool "POST defaulted content-type path ran" true
-  with exn -> skip_if true ("HTTP/2 POST skipped: " ^ Printexc.to_string exn)
+  with exn -> Public_live.skip_on_host_error "HTTP/2 POST skipped: " exn
 
 let suite =
   "http_client"

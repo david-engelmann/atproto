@@ -22,6 +22,24 @@ open Labeler
 open Unspecced
 open Ageassurance
 
+(* The library's XRPC helpers raise [Error.Xrpc_error] on HTTP errors.
+   Hops here branch on the error body (not served, TestNetwork policy),
+   so the raw helpers they call hand the error back as JSON instead. *)
+module Client = struct
+  include Client
+
+  let as_json f = try f () with Error.Xrpc_error (_, e) -> Error.to_json e
+
+  let get_json ?session ?host ?bearer ?extra nsid pairs =
+    as_json (fun () -> get_json ?session ?host ?bearer ?extra nsid pairs)
+
+  let get_json_appview ?session ?host ?aud ?extra nsid pairs =
+    as_json (fun () -> get_json_appview ?session ?host ?aud ?extra nsid pairs)
+
+  let post_json_appview ?session ?host ?aud ?extra nsid data =
+    as_json (fun () -> post_json_appview ?session ?host ?aud ?extra nsid data)
+end
+
 (* Real app.bsky.* calls against official @atproto/dev-env AppView. *)
 
 let env_truthy name =
@@ -910,15 +928,27 @@ let test_drafts _ =
   | Some json ->
       let id = Client.string_member json "id" in
       OUnit2.assert_bool "createDraft id" (String.length id > 0);
-      (match
-         av_get_if_served ~session:s "app.bsky.draft.getDrafts"
-           [ ("limit", "10") ]
-       with
+      (* The PDS stashes the draft and the AppView indexes it
+         asynchronously, so poll briefly before asserting. *)
+      let rec find_created attempt =
+        match
+          av_get_if_served ~session:s "app.bsky.draft.getDrafts"
+            [ ("limit", "100") ]
+        with
+        | None -> None
+        | Some page_json ->
+            let page = Draft.parse_drafts_page page_json in
+            let found =
+              List.exists (fun (d : Draft.draft_view) -> d.id = id) page.drafts
+            in
+            if found || attempt >= 20 then Some found
+            else (
+              Unix.sleepf 0.25;
+              find_created (attempt + 1))
+      in
+      (match find_created 0 with
       | None -> ()
-      | Some page_json ->
-          let page = Draft.parse_drafts_page page_json in
-          OUnit2.assert_bool "getDrafts includes created"
-            (List.exists (fun (d : Draft.draft_view) -> d.id = id) page.drafts));
+      | Some found -> OUnit2.assert_bool "getDrafts includes created" found);
       let updated : Draft.draft =
         { draft with posts = [ draft_post "av draft updated" ] }
       in

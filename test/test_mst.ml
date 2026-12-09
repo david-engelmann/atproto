@@ -491,9 +491,79 @@ let test_collection_range_and_preorder _ =
     (Cid.equal (List.hd pre).cid (Mst.root_cid t));
   OUnit2.assert_bool "max entries is documented" (Mst.max_entries_per_node = 64)
 
+(* bluesky-social/atproto-interop-tests firehose/commit-proof-fixtures.json
+   (see fixtures/mst/README.md): build the tree, apply the commit, then
+   invert it from only the proof blocks, as a firehose consumer does. *)
+let test_commit_proof_fixtures _ =
+  let fixtures =
+    Yojson.Safe.from_file "fixtures/mst/commit-proof-fixtures.json"
+    |> Yojson.Safe.Util.to_list
+  in
+  assert_equal ~printer:string_of_int 6 (List.length fixtures);
+  (* Empty MST root from the atproto repo spec examples. *)
+  assert_equal
+    ~printer:(fun s -> s)
+    "bafyreie5737gdxlw5i64vzichcalba3z2v5n6icifvx5xytvske7mr3hpm"
+    (Cid.to_string Mst.empty_node_cid);
+  List.iter
+    (fun fx ->
+      let open Yojson.Safe.Util in
+      let comment = fx |> member "comment" |> to_string in
+      let cid field = fx |> member field |> to_string |> Cid.of_string in
+      let strings field = fx |> member field |> to_list |> List.map to_string in
+      let leaf = cid "leafValue" in
+      let check what expected actual =
+        assert_equal
+          ~msg:(comment ^ ": " ^ what)
+          ~printer:Cid.to_string ~cmp:Cid.equal expected actual
+      in
+      let store = Mst.store_of_get (fun _ -> None) in
+      let before =
+        List.fold_left
+          (fun t k -> fst (Mst.insert t k leaf))
+          (Mst.empty_tree store) (strings "keys")
+      in
+      check "rootBeforeCommit" (cid "rootBeforeCommit") (Mst.root_cid before);
+      let after =
+        List.fold_left
+          (fun t k -> fst (Mst.insert t k leaf))
+          before (strings "adds")
+      in
+      let after =
+        List.fold_left (fun t k -> fst (Mst.remove t k)) after (strings "dels")
+      in
+      check "rootAfterCommit" (cid "rootAfterCommit") (Mst.root_cid after);
+      let proof = Hashtbl.create 8 in
+      List.iter
+        (fun s ->
+          let c = Cid.of_string s in
+          match Mst.store_get store c with
+          | Some data -> Hashtbl.replace proof s data
+          | None -> assert_failure (comment ^ ": proof block not built " ^ s))
+        (strings "blocksInProof");
+      let proof_store =
+        Mst.store_of_get (fun c -> Hashtbl.find_opt proof (Cid.to_string c))
+      in
+      let ops =
+        List.map
+          (fun k ->
+            { Mst.action = "create"; path = k; cid = Some leaf; prev = None })
+          (strings "adds")
+        @ List.map
+            (fun k ->
+              { Mst.action = "delete"; path = k; cid = None; prev = Some leaf })
+            (strings "dels")
+      in
+      let tree = Mst.tree_of_root proof_store (cid "rootAfterCommit") in
+      List.iter (Mst.check_op tree) ops;
+      check "inverted from proof" (cid "rootBeforeCommit")
+        (Mst.root_cid (Mst.invert_ops tree ops)))
+    fixtures
+
 let suite =
   "mst"
   >::: [
+         "test_commit_proof_fixtures" >:: test_commit_proof_fixtures;
          "test_official_heights" >:: test_official_heights;
          "test_official_prefixes" >:: test_official_prefixes;
          "test_single_node_roundtrip_and_lookup"

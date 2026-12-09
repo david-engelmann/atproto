@@ -21,6 +21,21 @@ open Temp
 open Actor
 open Lexicon
 
+(* The library's XRPC helpers raise [Error.Xrpc_error] on HTTP errors.
+   Hops here branch on the error body (not served, TestNetwork policy),
+   so the raw helpers they call hand the error back as JSON instead. *)
+module Client = struct
+  include Client
+
+  let as_json f = try f () with Error.Xrpc_error (_, e) -> Error.to_json e
+
+  let get_json ?session ?host ?bearer ?extra nsid pairs =
+    as_json (fun () -> get_json ?session ?host ?bearer ?extra nsid pairs)
+
+  let post_json ?session ?host ?bearer ?extra nsid data =
+    as_json (fun () -> post_json ?session ?host ?bearer ?extra nsid data)
+end
+
 (* Integration tests against a real local PDS (+ PLC).
    Skip when this machine is not pointed at a local stack.
    Fail (never skip) when ATP_REQUIRE_LOCAL_PDS=1 and the PDS is down or a

@@ -12,8 +12,12 @@ This repository is an OCaml **client and protocol library** for the [AT Protocol
 
 ```ocaml
 let did = (Identity.resolve_handle "jay.bsky.team").did
-let posts = Feed.search_posts ~q:"atproto" ~limit:5 ()
+let feed = Feed.get_author_feed_page ~actor:did ~limit:5 ()
 ```
+
+XRPC errors raise `Error.Error.Xrpc_error (status, { error; message })`.
+Unauthenticated `Feed.search_posts` gets HTTP 403 from the public AppView;
+search needs a session.
 
 ## Client only
 
