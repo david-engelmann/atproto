@@ -2,6 +2,8 @@ open OUnit2
 open Atproto.Error
 open Atproto.Cohttp_client
 open Atproto.Client
+open Atproto.Session
+open Atproto.Base64url
 
 let test_parse_rate_limit _ =
   let json =
@@ -181,6 +183,58 @@ let test_client_raises_on_http_error _ =
       | exception Error.Xrpc_error (403, e) ->
           assert_equal ~printer:(fun x -> x) "Forbidden" e.error)
 
+(* createSession: a refused login raises [Xrpc_error] (not a JSON
+   decoding error), and [~host] takes a full origin. *)
+let test_create_session_host_and_errors _ =
+  let json = "application/json" in
+  let jwt claims =
+    String.concat "."
+      [
+        Base64url.encode {|{"alg":"HS256","typ":"JWT"}|};
+        Base64url.encode (Yojson.Safe.to_string claims);
+        Base64url.encode "sig";
+      ]
+  in
+  let access =
+    jwt
+      (`Assoc
+        [
+          ("scope", `String "com.atproto.access");
+          ("sub", `String "did:plc:abc123xyz0001112223333");
+          ("iat", `Int 1_700_000_000);
+          ("exp", `Int 1_700_007_200);
+        ])
+  in
+  let ok =
+    Yojson.Safe.to_string
+      (`Assoc
+        [
+          ("accessJwt", `String access);
+          ("refreshJwt", `String access);
+          ("handle", `String "alice.test");
+          ("did", `String "did:plc:abc123xyz0001112223333");
+        ])
+  in
+  with_http_server
+    [
+      ( 401,
+        json,
+        {|{"error":"AuthenticationRequired","message":"Invalid identifier or password"}|}
+      );
+      (200, json, ok);
+    ]
+    (fun base ->
+      let origin =
+        String.sub base 0 (String.length base - String.length "/xrpc/")
+      in
+      (match Session.create_session ~host:origin "alice.test" "wrong" with
+      | _ -> assert_failure "401 should raise"
+      | exception Error.Xrpc_error (401, e) ->
+          assert_equal ~printer:Fun.id "AuthenticationRequired" e.error);
+      let s = Session.create_session ~host:origin "alice.test" "right" in
+      assert_equal ~printer:Fun.id origin s.atp_host;
+      assert_equal ~printer:Fun.id "did:plc:abc123xyz0001112223333" s.auth.did)
+
 let suite =
   "error"
   >::: [
@@ -194,6 +248,8 @@ let suite =
          "test_check_response" >:: test_check_response;
          "test_to_json_roundtrip" >:: test_to_json_roundtrip;
          "test_client_raises_on_http_error" >:: test_client_raises_on_http_error;
+         "test_create_session_host_and_errors"
+         >:: test_create_session_host_and_errors;
        ]
 
 let () = run_test_tt_main suite

@@ -57,6 +57,7 @@ Search needs a session: on 2026-12-03 an unauthenticated
 {- Browser login: {!Atproto.Oauth}. You host [client-metadata.json].
    DPoP cannot be proxied.}
 {- Hosted chat or video: {!Atproto.Chat} and {!Atproto.Video}}
+{- Spaces (permissioned data): the {{!page-spaces}Spaces guide}}
 {- Design notes and measured results: [docs/WRITEUP.md] in the repository}}
 
 {1 Modules}
@@ -116,12 +117,13 @@ Spaces ({e experimental}): permissioned data as merged in
 {{:https://github.com/bluesky-social/atproto/pull/6031}atproto#6031}
 (proposal
 {{:https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md}0016}).
-Start with {!Atproto.Space_xrpc} ([open_client] for a signed-in user,
+Read the {{!page-spaces}Spaces guide} first, then
+{!Atproto.Space_xrpc} ([open_client] for a signed-in user,
 [open_reader] otherwise). Space refs are in [At_uri.Space]; [space:]
 OAuth scopes are in [Oauth_scope.Space]. A client: no space host in
-this package. [examples/spaces_client.ml] wires one up offline;
-[test/test_space_live.ml] runs it against the official PDS as space
-host ([scripts/local-spaces.sh]).
+this package. [examples/spaces_tour.ml] runs a space end to end
+against the official PDS as space host ([scripts/local-spaces.sh]),
+and so does [test/test_space_live.ml].
 
 {!modules: Atproto.Space_xrpc Atproto.Space_credential Atproto.Space_mac Atproto.Space_sync Atproto.Space_commit Atproto.Lt_hash Atproto.Star Atproto.Structured_field}
 

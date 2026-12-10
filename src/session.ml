@@ -65,11 +65,16 @@ module Session = struct
   let atp_host_from_env = Auth.atp_host_from_env
 
   (** Create a password session ([com.atproto.server.createSession]) on
-      [ATP_HOST] (default [bsky.social]). Optional [auth_factor_token] and
-      [allow_takendown] map to the lexicon inputs. *)
-  let create_session ?auth_factor_token ?allow_takendown (username : string)
-      (password : string) : session =
-    let atp_host = atp_host_from_env in
+      [host] (default [ATP_HOST], else [bsky.social]). [host] is a host
+      name such as [bsky.social] or a full origin such as
+      [http://localhost:2583]; later calls with the session go to the
+      same place. Optional [auth_factor_token] and [allow_takendown] map
+      to the lexicon inputs. Raises [Error.Error.Xrpc_error] if the host
+      refuses, e.g. [(401, { error = "AuthenticationRequired"; _ })]. *)
+  let create_session ?auth_factor_token ?allow_takendown
+      ?(host = atp_host_from_env) (username : string) (password : string) :
+      session =
+    let atp_host = host in
     let body =
       Auth.make_auth_token_request ?auth_factor_token ?allow_takendown username
         password atp_host

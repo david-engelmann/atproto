@@ -1,0 +1,300 @@
+{0 Spaces guide}
+
+Spaces hold permissioned data in the AT Protocol: records that only the
+members of a space can read. This package has a client for spaces as
+merged in
+{{:https://github.com/bluesky-social/atproto/pull/6031}bluesky-social/atproto#6031}
+(proposal
+{{:https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md}0016}).
+The client is {e experimental}: it follows upstream, and its API may
+change when upstream changes.
+
+This package is a client. It does not run a PDS or a space host. To
+try spaces you need a PDS that hosts them; the
+{{!section-tour}tour} below starts the official one on your machine.
+
+{1:words Words used here}
+
+{ul
+{- {b Space.} A named set of records, owned by an account (the
+   {e authority}). Each member's records stay in that member's own
+   repo, on that member's own PDS, separate from their public repo.}
+{- {b Space ref.} The name of a space:
+   [at:space/<authority DID>/<space type>/<skey>]. The space type is an
+   NSID, such as [com.example.group]. The [skey] tells two spaces of the
+   same type and owner apart. Parse and build refs with
+   {!module-Atproto.At_uri.module-Space}.}
+{- {b Policy.} Who may read and write. A {e personal} space is for the
+   owner alone. A {e member} space has a member list that the owner
+   edits. A {e managed} space asks another service (the managing app)
+   whether a user may read or write.}
+{- {b Space host.} The authority's PDS. It keeps the policy and the
+   member list, knows which repos have written to the space (the
+   {e writer set}), and hands out space credentials.}
+{- {b Space credential.} A short-lived token from the space host that
+   lets a reader fetch other members' records from their PDSes. The
+   client gets one, and renews it, on its own.}
+{- {b MAC.} A code each author's PDS computes over a commit for one
+   reader. The client checks it with the author's [#atproto_kem] key, so
+   a reader knows the records came from the author's repo.}}
+
+{1:tour Run the tour}
+
+[examples/spaces_tour.ml] walks through a space end to end. Run it
+against the official TypeScript PDS as space host, which
+[scripts/local-spaces.sh] starts from [@atproto/dev-env]: a PLC
+directory and two PDSes, with [alice.test] and [carol.test] on the
+first and [bob.test2] on the second. Node 24 runs it directly; with
+[SPACE_ENV_DOCKER=1] it runs in a Docker container instead.
+
+{v
+./scripts/local-spaces.sh up
+eval "$(./scripts/local-spaces.sh env)"
+dune exec -- examples/spaces_tour.exe
+v}
+
+Output on 2026-12-10 (OCaml 4.14, Linux). DIDs, record keys, and
+revisions are new on every run, and the second PDS gets a random port.
+
+{v
+login    alice.test on http://localhost:2583
+login    bob.test2  on http://localhost:45395
+login    carol.test on http://localhost:2583
+space    com.example.group owned by alice, skey 3n4bwxreya22n
+scope    an OAuth app reading it asks for
+         space:com.example.group?authority=did:plc:agm5maogunlx6wuiojzlzsgc&skey=3n4bwxreya22n&action=read
+member   bob.test2 read=true write=true
+write    alice com.example.groupPost/hello
+write    bob   com.example.groupPost/reply (on the other PDS)
+read     bob reads alice/hello: "hello bob" (MAC verified)
+writers  alice.test, bob.test2
+snapshot alice: 1 record(s), rev 3n4bwxrnknc2n
+sync     alice com.example.groupPost/later set
+all      alice.test com.example.groupPost/hello "hello bob"
+all      alice.test com.example.groupPost/later "one more"
+all      bob.test2  com.example.groupPost/reply "hi alice"
+refused  carol: HTTP 400 SpaceNotFound
+deleted  bob's next read: HTTP 400 RecordNotFound
+v}
+
+CI runs the tour on every pull request, after the interop tests in
+[test/test_space_live.ml].
+
+{1:steps Step by step}
+
+The snippets below come from the tour and assume:
+
+{[
+open Atproto.Session
+open Atproto.Space_xrpc
+open Atproto.Space_sync
+open Atproto.Oauth_scope
+]}
+
+{2 Sign in}
+
+Space management and writes go to the user's PDS with the user's
+session. {!Atproto.Space_xrpc.Space_xrpc.pds_of_session} turns a
+password session into the [pds] value every call takes:
+
+{[
+let s = Session.create_session ~host:"http://localhost:2583" "alice.test" "alice-pass"
+let alice = Space_xrpc.pds_of_session s
+]}
+
+[~host] takes a host name ([bsky.social]) or a full origin. An app
+that signs users in with OAuth builds the [pds] with
+{!Atproto.Space_xrpc.Space_xrpc.pds_with_bearer} and asks for a
+[space:] scope. {!Atproto.Oauth_scope.Oauth_scope.Space} parses and
+checks those scopes, and names the narrowest one an operation needs:
+
+{[
+let scope =
+  Oauth_scope.Space.scope_needed_for
+    (Oauth_scope.Space.target_of_ref space)
+    Oauth_scope.Space.Read
+(* space:com.example.group?authority=did:plc:...&skey=...&action=read *)
+]}
+
+{2 Create a space and add members}
+
+{[
+let space =
+  Space_xrpc.create_space alice ~space_type:"com.example.group"
+    ~policy:(Space_xrpc.memberspace_policy ()) ()
+
+let () =
+  Space_xrpc.put_members alice ~space
+    [ { did = bob_did; read = true; write = true } ]
+]}
+
+[create_space] returns the new space ref. [memberspace_policy] takes
+[~public_read], [~public_write], and [~allowed_apps];
+[personalspace_policy] and [managedspace_policy ~managing_app] make the
+other two kinds. To change one field of a policy, use [update_policy],
+which reads the policy, applies your function, and writes the result
+back:
+
+{[
+let _ =
+  Space_xrpc.update_policy alice ~space (function
+    | `Assoc kv ->
+        `Assoc (("publicRead", `Bool true) :: List.remove_assoc "publicRead" kv)
+    | j -> j)
+]}
+
+[list_spaces], [get_space], [list_members], [remove_members], and
+[delete_space] cover the rest.
+
+{2 Write records}
+
+Each member writes into their own repo in the space, through their own
+PDS. A member on another PDS writes the same way; that PDS checks with
+the space host.
+
+{[
+let w =
+  Space_xrpc.create_record alice ~space ~repo:alice_did
+    ~collection:"com.example.groupPost" ~rkey:"hello"
+    ~record:(`Assoc [ ("$type", `String "com.example.groupPost");
+                      ("text", `String "hello bob") ])
+    ()
+(* w.uri is a space record URI, w.cid the record's CID. *)
+]}
+
+[put_record], [delete_record], [apply_writes] (several writes in one
+commit), and [clear_records] work the same way. [get_own_record] and
+[list_own_records] read the user's own records back with the session.
+
+{2 Read other members' records}
+
+Reads go through a [reader].
+{!Atproto.Space_xrpc.Space_xrpc.open_client} makes one for a signed-in
+user; {!Atproto.Space_xrpc.Space_xrpc.open_reader} makes one with no
+user, for a space that is publicly readable. No request is made until
+a read needs the credential.
+
+{[
+let reader = Space_xrpc.open_client bob space
+
+let cid, value =
+  Space_xrpc.get_record reader ~repo:alice_did
+    ~collection:"com.example.groupPost" ~rkey:"hello"
+]}
+
+For another member's repo the client gets a space credential, asks
+that member's PDS for the record with a MAC, and checks the MAC and the
+record's CID before it returns. A failed check is retried once with
+the author's key looked up again, then raises
+[Space_sync.Verification_error]. [authorize] gets the credential
+straight away, to find out early whether the space lets the user in.
+
+[list_records] and [records] list a repo's records. Upstream does not
+cover a listing with a MAC, so use [get_record], [repo_snapshot], or
+[pull_repo] when you need verified values.
+
+{2 Sync a space}
+
+{[
+(* Repos that have written to the space. *)
+let updates = Space_xrpc.writers reader ()
+
+(* A verified copy of one repo, and the head to sync on from. *)
+let snap = Space_xrpc.repo_snapshot reader ~repo:alice_did
+
+(* Later: only what changed since snap.head. *)
+let pulled =
+  Space_xrpc.pull_repo reader ~repo:alice_did ~head:snap.head
+    ~lookup:(fun collection rkey -> (* the CID you hold, if any *) None)
+    ()
+]}
+
+[pull_repo] returns [Changes] when it can apply the operation log from
+[head], and falls back to a verified [Snapshot] when the log has a gap
+or a check fails. [lookup collection rkey] returns the CID you hold for
+that record, or [None]; the client uses it to check each change against
+your head. [all_records] fetches every repo in the writer set,
+verified, and skips repos that were removed or are unavailable.
+
+The writer set changes after the author's PDS tells the space host
+about a write, which can arrive a moment after the write returns.
+
+{2 Blobs}
+
+[list_blobs] lists a repo's blob CIDs in the space, and [get_blob]
+fetches one and checks its bytes against the CID.
+
+{2 Errors}
+
+Calls raise [Space_xrpc.Xrpc_error (status, error, message)] when a
+host refuses. Names you will meet:
+
+{ul
+{- [SpaceNotFound]: the space does not exist, or the user may not see
+   it. A non-member gets this, not a permission error.}
+{- [AppNotAuthorized]: the policy only lets some apps in, and this one
+   is not among them; pass [~client_attestation] (see
+   [client_attestation_provider]).}
+{- [SpaceDeleted]: the space is gone; the reader drops its credential.}
+{- [RecordNotFound], [RepoNotFound]: as in public repos.}}
+
+A record that fails verification raises
+[Space_sync.Verification_error]. [sync_repo] raises
+[Space_sync.Repo_gap] when the log cannot continue from your head;
+[pull_repo] falls back to a full copy instead.
+
+{2 Receive notifications}
+
+A syncer can ask the space host to tell it about writes, instead of
+polling. Pass [~notify] to [open_client] or [open_reader] with the URL
+of an endpoint you run and a token. Your endpoint then answers two
+calls: [confirmRegistration] (parse it with
+[parse_confirm_registration], answer with
+[confirm_registration_response ~challenge]) and [notifySpaceUpdate]
+(parse it with [parse_notify_space_update]). This package gives you the
+parsers and bodies; the HTTP server is yours.
+
+{2 Managed spaces}
+
+A managed space asks its managing app whether a user may read or
+write. If you run that app, [parse_check_access_query] reads the
+question and [check_access_response ~read ~write] builds the answer.
+
+{2 Back up and move}
+
+[export_space_meta] returns the space's metadata as a
+[Space_sync.meta_archive]. [import_space_meta] and [import_repo] load
+DASL STAR archives written with [Space_sync.write_space_meta] and
+[Space_sync.write_repo] into a PDS, for example when an account moves.
+
+{1:routing Where each request goes}
+
+{t
+| Request | Sent to | Authenticated with |
+|---|---|---|
+| Space management, writes | the user's PDS | the user's session |
+| The user's own repo ([open_client]) | the user's PDS | the user's session |
+| Another member's repo | that member's PDS | space credential for that repo |
+| The writer set ([writers]) | the space host | space credential for the space |
+| [authorizeSpaceSync] | the space host | delegation token |
+}
+
+{1:tested How it is tested}
+
+{ul
+{- Wire formats are checked against values from the upstream tests
+   in #6031 (space refs, [space:] scopes, commits, MACs, HTTP
+   signatures, LtHash) and against the STAR interop fixtures.}
+{- Unit tests run offline against an in-process fake space host.}
+{- [test/test_space_live.ml] runs against the official TypeScript PDS
+   as space host, across two PDSes: credentials, MAC-verified reads,
+   incremental sync, writer sets, blobs, personal and member spaces, and
+   access control. It and the tour run in the [local-spaces] CI job, and
+   locally with [make test-spaces].}}
+
+{1:modules Modules}
+
+{!modules: Atproto.Space_xrpc Atproto.Space_credential Atproto.Space_mac Atproto.Space_sync Atproto.Space_commit Atproto.Lt_hash Atproto.Star Atproto.Structured_field}
+
+[At_uri.Space] parses and builds space refs and record URIs.
+[Oauth_scope.Space] parses, checks, and builds [space:] scopes.
