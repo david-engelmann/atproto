@@ -57,7 +57,17 @@ substitute for `git log`.
   raw `com.atproto.sync` byte reads, `Sync.get_blob`,
   `Sync.get_blocks_bytes`, `Video.upload_video`, `Video.upload_part`,
   and `Auth.refresh_auth_token_request`. Before, an error body was
-  parsed as a result or returned as data.
+  parsed as a result or returned as data. `Video.upload_video` still
+  returns a job status when the error body names a job, as the video
+  service's `already_exists` does.
+- `Identity.plc_directory` treats an `ATP_HOST` or `~host` given as an
+  origin (`http://localhost:2583`, `http://[::1]:2583`) as local, and
+  uses the local PLC directory.
+- `Facet.detect` matches the Bluesky app on three edge cases: a link
+  must start with a lowercase `http` (`HTTP://` is not linked), an `_`
+  right after a handle's characters means no mention even after a
+  trailing `.`, and the 64-character hashtag limit counts UTF-16 code
+  units, so an emoji counts 2.
 
 ## [2.0.0] - 2026-12-09
 

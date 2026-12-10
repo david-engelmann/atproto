@@ -271,8 +271,34 @@ module Video = struct
   let upload_header_pairs ~token ~content_type =
     [ ("Authorization", "Bearer " ^ token); ("Content-Type", content_type) ]
 
+  (* An error status whose body still names a job (the service answers
+     [already_exists] this way for a video it has seen) is a job status,
+     as the Bluesky app reads it. Any other error status raises. *)
+  let upload_response ~status (body : string) : job_status =
+    if status < 400 then parse_upload_response (Yojson.Safe.from_string body)
+    else
+      let job =
+        match Yojson.Safe.from_string body with
+        | json -> (
+            match Yojson.Safe.Util.member "jobId" json with
+            | `String id when id <> "" -> Some (parse_upload_response json)
+            | _ -> None)
+        | exception Yojson.Json_error _ -> None
+      in
+      match job with
+      | Some st -> st
+      | None ->
+          Error.Error.check_response ~status body;
+          assert false
+
   (** POST bytes to [app.bsky.video.uploadVideo] with a service-auth
-      [token]. Client upload only — this is not a local transcoder. *)
+      [token]. Client upload only — this is not a local transcoder.
+
+      An error response that carries a [jobId] (the service's
+      [already_exists] for a video it has already processed) is returned
+      as that job's status; check it with {!already_exists} and
+      {!blob_ready}. Any other HTTP error raises
+      [Error.Error.Xrpc_error]. *)
   let upload_video ?host ~token ~did ~name ?(content_type = "video/mp4")
       (bytes : string) : job_status =
     let url = upload_video_url ?host ~did ~name () in
@@ -280,10 +306,11 @@ module Video = struct
       Cohttp_client.Cohttp_client.create_headers_from_pairs
         (upload_header_pairs ~token ~content_type)
     in
-    let body =
-      Lwt_main.run (Cohttp_client.Cohttp_client.post_ok url bytes headers)
+    let status, body =
+      Lwt_main.run
+        (Cohttp_client.Cohttp_client.post_with_status url bytes headers)
     in
-    parse_upload_response (Yojson.Safe.from_string body)
+    upload_response ~status body
 
   (** Poll [get_job_status] until a blob ref or terminal state.
       Optional [get_status] / [sleep] are injectable. *)

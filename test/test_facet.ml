@@ -138,6 +138,10 @@ let test_detect_mentions _ =
   check "end of sentence @handle.com."
     [ "mention[16,27)=did:plc:handle.com|@handle.com" ];
   check "@nobody.test is not found" [];
+  (* An underscore after the handle characters means no handle, even
+     after a trailing dot. *)
+  check "@handle.com_x" [];
+  check "@handle.com._" [];
   check "@nohandle" [];
   (* Without a resolver, mentions stay plain text. *)
   assert_equal [] (Facet.detect "@handle.com")
@@ -160,7 +164,9 @@ let test_detect_links _ =
     [
       "link[0,51)=https://en.wikipedia.org/wiki/Fish_(disambiguation)|https://en.wikipedia.org/wiki/Fish_(disambiguation)";
     ];
-  check "HTTP://foo.com" [ "link[0,14)=HTTP://foo.com|HTTP://foo.com" ];
+  (* The app keeps only URIs that start with a lowercase "http". *)
+  check "HTTP://foo.com" [];
+  check "httpS://foo.com" [ "link[0,15)=httpS://foo.com|httpS://foo.com" ];
   check "nothttps://foo.com" [];
   check "https:// alone" [];
   check "example.com is not linked" []
@@ -169,6 +175,18 @@ let test_detect_tags _ =
   check "#a" [ "tag[0,2)=a|#a" ];
   check "#a #b" [ "tag[0,2)=a|#a"; "tag[3,5)=b|#b" ];
   check "#1" [];
+  (* 64 UTF-16 code units at most: an emoji above U+FFFF counts 2. *)
+  let smile = "\xF0\x9F\x98\x80" in
+  let tag32 = String.concat "" (List.init 32 (fun _ -> smile)) in
+  check ("#" ^ tag32) [ Printf.sprintf "tag[0,129)=%s|#%s" tag32 tag32 ];
+  check ("#" ^ tag32 ^ smile) [];
+  check
+    ("#" ^ String.make 64 'a')
+    [
+      Printf.sprintf "tag[0,65)=%s|#%s" (String.make 64 'a')
+        (String.make 64 'a');
+    ];
+  check ("#" ^ String.make 65 'a') [];
   check "#1a" [ "tag[0,3)=1a|#1a" ];
   check "#tag." [ "tag[0,4)=tag|#tag" ];
   check "body #thing, more" [ "tag[5,11)=thing|#thing" ];
