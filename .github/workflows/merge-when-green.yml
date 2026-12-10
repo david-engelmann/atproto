@@ -19,6 +19,9 @@ on:
     types: [completed]
 
 permissions:
+  # actions: write lets the script dispatch TestSuite on main after a
+  # merge (a GITHUB_TOKEN merge does not trigger push workflows).
+  actions: write
   contents: write
   pull-requests: write
   checks: read

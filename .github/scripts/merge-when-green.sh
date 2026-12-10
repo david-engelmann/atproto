@@ -208,6 +208,21 @@ refresh_mergeability() {
   return 1
 }
 
+# A merge made with GITHUB_TOKEN does not trigger push workflows, so
+# main's TestSuite (and its deploy-pages job) would not run for it.
+# Dispatch TestSuite on main once after merging.
+dispatch_main_testsuite() {
+  log "Dispatching TestSuite on main (merges by this workflow do not trigger push runs)"
+  if [[ -n "$DRY_RUN" ]]; then
+    log "dry-run; not dispatching"
+    return 0
+  fi
+  if ! gh workflow run test_suite.yml --repo "$REPO" --ref main; then
+    log "::error::could not dispatch TestSuite on main"
+    return 1
+  fi
+}
+
 process_prs() {
   local prs
   prs="$(gh pr list --repo "$REPO" --base main --state open --limit 100 \
@@ -220,6 +235,7 @@ process_prs() {
 
   local n title is_draft is_cross login mergeable status oid
   local failed=0
+  local merged=0
   while IFS=$'\t' read -r n title is_draft is_cross login mergeable status oid; do
     [[ -z "$n" ]] && continue
     log "Considering PR #$n ($title) draft=$is_draft cross=$is_cross author=$login mergeable=$mergeable status=$status"
@@ -283,6 +299,7 @@ process_prs() {
 
     if enable_or_merge "$n" "$oid"; then
       log "PR #$n: merged"
+      merged=1
     else
       # Fail the run so a merge that did not happen is visible.
       log "::error::PR #$n: merge failed; leave it for a human."
@@ -300,6 +317,9 @@ process_prs() {
       (.headRefOid // "")
     ] | @tsv
   ')
+  if [[ "$merged" -eq 1 ]]; then
+    dispatch_main_testsuite || failed=1
+  fi
   return "$failed"
 }
 

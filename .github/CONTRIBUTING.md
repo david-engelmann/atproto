@@ -47,7 +47,9 @@ Public-internet hops are the optional **PublicLive** workflow
 (`workflow_dispatch`, `ATP_PUBLIC=1`); they are not a required
 TestSuite / merge-when-green check.
 
-On push to `main`, `deploy-pages` publishes odoc HTML to
+On push to `main` (and on the TestSuite run merge-when-green
+dispatches after it merges, because its merges do not trigger push
+workflows), `deploy-pages` publishes odoc HTML to
 https://david-engelmann.github.io/atproto/ (root redirects to
 `/atproto/`).
 
