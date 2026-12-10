@@ -13,6 +13,12 @@ substitute for `git log`.
 
 ## [Unreleased]
 
+### Changed
+
+- `atproto.opam` declares `x-maintenance-intent: ["(latest)"]`: only
+  the latest release gets fixes, as `SECURITY.md` says (opam-repository
+  archiving policy).
+
 ## [2.0.0] - 2026-12-09
 
 Spaces, current lexicons, and typed errors. **Breaking**: XRPC errors
