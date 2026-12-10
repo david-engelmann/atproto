@@ -236,17 +236,30 @@ module Facet = struct
       | '\xE2' when at 1 '\x83' && at 2 '\xA2' -> 3
       | _ -> 0
 
-  let code_points (s : string) : int =
+  (* Length in UTF-16 code units, as JavaScript's [String.length]
+     counts it: a code point above U+FFFF (a 4-byte UTF-8 sequence)
+     counts 2. *)
+  let utf16_length (s : string) : int =
     let n = ref 0 in
-    String.iter (fun c -> if Char.code c land 0xC0 <> 0x80 then incr n) s;
+    String.iter
+      (fun c ->
+        let b = Char.code c in
+        if b land 0xC0 <> 0x80 then incr n;
+        if b >= 0xF0 then incr n)
+      s;
     !n
 
   let detect_link text i =
     if
       (i = 0 || space_before text i || text.[i - 1] = '(')
-      && (starts_with_ci text i "https://" || starts_with_ci text i "http://")
+      (* The app matches the scheme case-insensitively but then keeps
+         only URIs that start with a lowercase [http]. *)
+      && i + 4 <= String.length text
+      && String.sub text i 4 = "http"
+      && (starts_with_ci text (i + 4) "s://"
+         || starts_with_ci text (i + 4) "://")
     then
-      let scheme = if starts_with_ci text i "https://" then 8 else 7 in
+      let scheme = if starts_with_ci text (i + 4) "s://" then 8 else 7 in
       let j = token_end text i in
       let uri = String.sub text i (j - i) in
       let uri =
@@ -273,17 +286,20 @@ module Facet = struct
       let rec go j =
         if j < n && is_handle_char text.[j] then go (j + 1) else j
       in
-      let j = go (i + 1) in
+      let run_end = go (i + 1) in
       let rec trim j =
         if j > i + 1 && (text.[j - 1] = '.' || text.[j - 1] = '-') then
           trim (j - 1)
         else j
       in
-      let j = trim j in
+      let j = trim run_end in
       let handle = String.sub text (i + 1) (j - i - 1) in
+      (* An [_] right after the handle characters leaves the app's
+         [\b] no boundary but one after a [.] or [-], so it finds no
+         handle. *)
       if
         handle = ""
-        || (j < n && text.[j] = '_')
+        || (run_end < n && text.[run_end] = '_')
         || not (Syntax.Syntax.is_valid_handle handle)
       then None
       else
@@ -318,19 +334,22 @@ module Facet = struct
             (fun c -> not (is_ascii_punct c || (c >= '0' && c <= '9')))
             body
         in
-        if body = "" || (not has_word) || code_points body > 64 then None
+        if body = "" || (not has_word) || utf16_length body > 64 then None
         else Some (tag ~byte_start:i ~byte_end:e body, j)
     else None
 
   (** Links, hashtags, and mentions in [text], as facets with UTF-8 byte
-      offsets, in order, as the Bluesky app detects them.
+      offsets, in order. The rules follow the Bluesky app's
+      [detectFacets], with the differences noted below.
 
       {ul
-      {- A link starts with [http://] or [https://] and runs to the next
-         whitespace, less one trailing [. , ; : ! ?] and an unmatched
-         [)]. A bare domain such as [example.com] is not linked.}
-      {- A hashtag is [#] (or [＃]) and up to 64 characters that are not
-         all digits, less trailing punctuation.}
+      {- A link starts with [http://] or [https://] (lowercase [http])
+         and runs to the next whitespace, less one trailing
+         [. , ; : ! ?] and an unmatched [)]. Unlike the app, a bare
+         domain such as [example.com] is not linked.}
+      {- A hashtag is [#] (or [＃]) and up to 64 UTF-16 code units that
+         are not all digits and punctuation, less trailing punctuation.
+         Unlike the app, only ASCII punctuation counts as punctuation.}
       {- A mention is [@handle]. It becomes a facet only when
          [resolve_handle] returns the handle's DID; without
          [resolve_handle] mentions stay plain text. Pass

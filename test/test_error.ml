@@ -306,6 +306,26 @@ let test_raw_http_paths_raise _ =
           Video.upload_part ~host:origin ~token:"t" ~job_id:"j" ~part_number:1
             "part"))
 
+(* uploadVideo answers a video it has already processed with an error
+   status whose body still names the job; that is a job status, not an
+   exception. *)
+let test_video_already_exists_is_a_job _ =
+  let body =
+    {|{"error":"already_exists","message":"Video already processed","jobId":"j1","did":"did:plc:abc123xyz0001112223333","state":"JOB_STATE_COMPLETED"}|}
+  in
+  with_http_server
+    [ (409, "application/json", body) ]
+    (fun base ->
+      let origin =
+        String.sub base 0 (String.length base - String.length "/xrpc/")
+      in
+      let st =
+        Video.upload_video ~host:origin ~token:"t"
+          ~did:"did:plc:abc123xyz0001112223333" ~name:"v.mp4" "mp4"
+      in
+      assert_equal ~printer:Fun.id "j1" st.Video.job_id;
+      assert_bool "already_exists" (Video.already_exists st))
+
 let suite =
   "error"
   >::: [
@@ -320,6 +340,8 @@ let suite =
          "test_to_json_roundtrip" >:: test_to_json_roundtrip;
          "test_client_raises_on_http_error" >:: test_client_raises_on_http_error;
          "test_raw_http_paths_raise" >:: test_raw_http_paths_raise;
+         "test_video_already_exists_is_a_job"
+         >:: test_video_already_exists_is_a_job;
          "test_create_session_host_and_errors"
          >:: test_create_session_host_and_errors;
        ]

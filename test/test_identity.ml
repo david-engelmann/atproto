@@ -194,6 +194,27 @@ let test_resolve_query_bodies _ =
     [ ("identifier", "jay.bsky.team") ]
     (Identity.resolve_identity_query ~identifier:"jay.bsky.team")
 
+let test_host_is_local _ =
+  List.iter
+    (fun (host, want) ->
+      OUnit2.assert_equal ~msg:host ~printer:string_of_bool want
+        (Identity.host_is_local host))
+    [
+      ("localhost", true);
+      ("localhost:2583", true);
+      ("http://localhost:2583", true);
+      ("HTTP://LocalHost:2583/", true);
+      ("https://127.0.0.1", true);
+      ("127.0.0.1:2583", true);
+      ("[::1]:2583", true);
+      ("http://[::1]:2583/xrpc", true);
+      ("::1", true);
+      ("bsky.social", false);
+      ("https://bsky.social", false);
+      ("http://localhost.example.com", false);
+      ("https://pds.example:443", false);
+    ]
+
 let suite =
   "identity"
   >::: [
@@ -211,6 +232,7 @@ let suite =
          "test_resolve_did_directory_wrap" >:: test_resolve_did_directory_wrap;
          "test_refresh_identity_body" >:: test_refresh_identity_body;
          "test_resolve_query_bodies" >:: test_resolve_query_bodies;
+         "test_host_is_local" >:: test_host_is_local;
        ]
 
 let () = run_test_tt_main suite

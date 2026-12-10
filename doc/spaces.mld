@@ -246,8 +246,12 @@ A record that fails verification raises
 {2 Receive notifications}
 
 A syncer can ask the space host to tell it about writes, instead of
-polling. Pass [~notify] to [open_client] or [open_reader] with the URL
-of an endpoint you run and a token. Your endpoint then answers two
+polling. Pass [~notify] to [open_client] or [open_reader]: a function
+that takes the space ref and returns
+[Some { endpoint; token }], the URL of an endpoint you run and a token
+of at most 512 characters, or [None] to skip registration for that
+space. [authorize] registers it with the credential request. Your
+endpoint then answers two
 calls: [confirmRegistration] (parse it with
 [parse_confirm_registration], answer with
 [confirm_registration_response ~challenge]) and [notifySpaceUpdate]

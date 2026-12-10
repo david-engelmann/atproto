@@ -27,12 +27,32 @@ module Identity = struct
         | Some s -> s.Session.atp_host
         | None -> Session.atp_host_from_env)
 
+  (** True when [host] names this machine: [localhost], [127.0.0.1] or
+      [::1], given bare, with a port, or as an origin such as
+      [http://localhost:2583]. *)
   let host_is_local host =
-    let bare =
-      match String.split_on_char ':' host with h :: _ -> h | [] -> host
+    let h = String.lowercase_ascii (String.trim host) in
+    let drop prefix s =
+      let n = String.length prefix in
+      if String.length s >= n && String.sub s 0 n = prefix then
+        String.sub s n (String.length s - n)
+      else s
     in
-    let bare = String.lowercase_ascii bare in
-    bare = "localhost" || bare = "127.0.0.1" || bare = "[::1]" || bare = "::1"
+    let h = drop "https://" (drop "http://" h) in
+    let h =
+      match String.index_opt h '/' with Some i -> String.sub h 0 i | None -> h
+    in
+    let bare =
+      if String.length h > 0 && h.[0] = '[' then
+        match String.index_opt h ']' with
+        | Some i -> String.sub h 0 (i + 1)
+        | None -> h
+      else
+        match String.split_on_char ':' h with
+        | [ b ] | [ b; _ ] -> b
+        | _ -> h (* bare IPv6 such as ::1 *)
+    in
+    List.mem bare [ "localhost"; "127.0.0.1"; "[::1]"; "::1" ]
 
   (** PLC directory origin: [PLC_ORIGIN], or [http://localhost:2582] on a
       local PDS. *)
