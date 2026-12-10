@@ -233,7 +233,7 @@ module Auth = struct
       Cohttp_client.create_headers_from_pairs
         [ ("Authorization", "Bearer " ^ refresh_jwt) ]
     in
-    Lwt_main.run (Cohttp_client.post_request_with_headers url headers)
+    Lwt_main.run (Cohttp_client.post_ok url "" headers)
 
   (** True when [a.exp] is within one minute of now. *)
   let is_token_expired (a : auth) : bool =

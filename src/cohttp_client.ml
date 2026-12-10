@@ -165,6 +165,24 @@ module Cohttp_client = struct
     let code = resp |> Response.status |> Code.code_of_status in
     body |> Cohttp_lwt.Body.to_string >|= fun body -> (code, body)
 
+  (** GET [url] with [headers] and return the body. Raises
+      [Error.Error.Xrpc_error] on HTTP status 400 or above. *)
+  let get_ok (url : string) headers : string Lwt.t =
+    Lwt.map
+      (fun (status, body) ->
+        Error.Error.check_response ~status body;
+        body)
+      (get_with_status url headers)
+
+  (** POST [data] to [url] with [headers] and return the body. Raises
+      [Error.Error.Xrpc_error] on HTTP status 400 or above. *)
+  let post_ok (url : string) data headers : string Lwt.t =
+    Lwt.map
+      (fun (status, body) ->
+        Error.Error.check_response ~status body;
+        body)
+      (post_with_status url data headers)
+
   (** POST to [url] with [headers] and no body; return the body string. *)
   let post_request_with_headers (url : string) headers =
     let open Lwt.Infix in

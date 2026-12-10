@@ -49,8 +49,8 @@ module Sync = struct
     let url = App.create_endpoint_url base_url endpoint in
     let body = Cohttp_client.create_body_from_pairs pairs in
     let headers = headers_of session in
-    Lwt_main.run
-      (Cohttp_client.get_request_with_body_and_headers url body headers)
+    let url = if body = "" then url else url ^ "?" ^ body in
+    Lwt_main.run (Cohttp_client.get_ok url headers)
 
   let string_opt json field =
     match Yojson.Safe.Util.member field json with
@@ -170,7 +170,7 @@ module Sync = struct
       Cohttp_client.create_body_from_pairs [ ("did", did); ("cid", cid) ]
     in
     let headers = headers_of (Some s) in
-    Cohttp_client.get_request_with_body_and_headers url body headers
+    Cohttp_client.get_ok (url ^ "?" ^ body) headers
 
   (** Write the [com.atproto.sync.getBlob] image for [did] / [cid] to
       [filename] when the Content-Type is an image. *)
@@ -225,7 +225,7 @@ module Sync = struct
   let get_blocks_bytes ?host ?session ~did ~cids () : string =
     let url = get_blocks_url ?host ?session ~did ~cids () in
     let headers = headers_of session in
-    Lwt_main.run (Cohttp_client.get_request_with_headers url headers)
+    Lwt_main.run (Cohttp_client.get_ok url headers)
 
   (** Parsed CAR from [com.atproto.sync.getBlocks] for [did] / [cids]. *)
   let get_blocks_car ?host ?session ~did ~cids () : Car.t =
