@@ -2,10 +2,10 @@
 
 ## Supported Versions
 
-**2.0.0** is the current release (OCaml **>= 4.14.1** and **< 5.4**;
+**2.1.0** is the current release (OCaml **>= 4.14.1** and **< 5.4**;
 CI tests **4.14.1** and **5.3.0**). Jane Street packages resolve to
-v0.16 on 4.14 and v0.17 on 5.1–5.3. **1.0.2** is the prior release
-and gets no fixes; upgrade to 2.0.0. This library does not host a PDS,
+v0.16 on 4.14 and v0.17 on 5.1–5.3. Earlier releases (**2.0.0**,
+**1.0.2**) get no fixes; upgrade to 2.1.0. This library does not host a PDS,
 chat service, video transcoder, Tap, SMS gateway, or push backend.
 
 ## Fixed in 2.0.0: secp256k1 randomness
@@ -19,7 +19,7 @@ cryptographic use. No practical attack is known, but keys and nonces
 drawn from it fall short of what secp256k1 assumes, and an ECDSA nonce
 that can be predicted exposes the signing key.
 
-2.0.0 signs with deterministic RFC 6979 nonces and generates keys with
+2.0.0 and later sign with deterministic RFC 6979 nonces and generate keys with
 `Mirage_crypto_rng`. If you signed with a secp256k1 key in 1.0.2 or
 earlier, or generated one with `K256.generate`, rotate it: for a
 `did:plc`, add a new rotation or signing key with a PLC operation and
