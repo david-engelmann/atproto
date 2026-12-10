@@ -188,6 +188,26 @@ update_behind() {
     -f expected_head_sha="$oid" >/dev/null
 }
 
+# GitHub computes mergeability lazily: right after main moves, the first
+# query answers UNKNOWN. Ask again for up to a minute; print
+# "mergeable<TAB>mergeStateStatus" once both are known.
+refresh_mergeability() {
+  local n="$1"
+  local tries="${MERGEABILITY_TRIES:-6}"
+  local i out
+  for ((i = 1; i <= tries; i++)); do
+    sleep "${MERGEABILITY_SLEEP:-10}"
+    out="$(gh pr view "$n" --repo "$REPO" --json mergeable,mergeStateStatus \
+      --jq '[.mergeable, .mergeStateStatus] | @tsv')" || continue
+    case "$out" in
+      *UNKNOWN* | "") continue ;;
+    esac
+    printf '%s\n' "$out"
+    return 0
+  done
+  return 1
+}
+
 process_prs() {
   local prs
   prs="$(gh pr list --repo "$REPO" --base main --state open --limit 100 \
@@ -215,6 +235,13 @@ process_prs() {
     if [[ "$status" == "DRAFT" ]]; then
       log "PR #$n: draft status; skip"
       continue
+    fi
+    if [[ "$status" == "UNKNOWN" || "$mergeable" == "UNKNOWN" ]]; then
+      local fresh
+      if fresh="$(refresh_mergeability "$n")"; then
+        IFS=$'\t' read -r mergeable status <<<"$fresh"
+        log "PR #$n: mergeability computed: mergeable=$mergeable status=$status"
+      fi
     fi
     if [[ "$status" == "DIRTY" || "$mergeable" == "false" || "$mergeable" == "CONFLICTING" ]]; then
       log "PR #$n: merge conflict; skip"
