@@ -2,13 +2,13 @@
 
 Typed OCaml client for the [AT Protocol](https://atproto.com).
 
-[![opam](https://img.shields.io/badge/opam-1.0.2-orange)](https://opam.ocaml.org/packages/atproto/)
+[![opam](https://img.shields.io/badge/opam-2.0.0-orange)](https://opam.ocaml.org/packages/atproto/)
 [![docs](https://img.shields.io/badge/docs-odoc-informational)](https://david-engelmann.github.io/atproto/atproto/)
 [![TestSuite](https://github.com/david-engelmann/atproto/actions/workflows/test_suite.yml/badge.svg)](https://github.com/david-engelmann/atproto/actions/workflows/test_suite.yml)
 
 Resolve identities, read and write repositories, follow the firehose, and call AppView, Ozone, and hosted Bluesky services (chat, video, Jetstream). XRPC, CID/CAR/MST, lexicons, and OAuth/DPoP are in the library.
 
-Install **1.0.2** with `opam update && opam install atproto`. Pin this repo or a local clone for an unreleased tip. See [CHANGELOG.md](CHANGELOG.md).
+Install **2.0.0** with `opam update && opam install atproto`. If `opam info atproto` does not list 2.0.0 yet, pin the tag: `opam pin add atproto git+https://github.com/david-engelmann/atproto.git#2.0.0`. Pin this repo or a local clone for an unreleased tip. See [CHANGELOG.md](CHANGELOG.md).
 
 This is a **client**. It does not host a PDS, chat service, video transcoder, Tap, SMS gateway, or push backend. See [Client only](#client-only).
 
@@ -21,9 +21,13 @@ opam update && opam install atproto
 ```
 
 ```ocaml
+open Atproto.Identity
+
 let did = (Identity.resolve_handle "jay.bsky.team").did
 let r = Identity.resolve did
 ```
+
+Each `Atproto.X` holds a module `X`, so `open Atproto.Identity` brings `Identity` into scope; with only `open Atproto`, write `Identity.Identity.resolve_handle`.
 
 `examples/quickstart.ml` is this flow as an executable. From a clone with the dependencies installed:
 
@@ -63,7 +67,7 @@ type   app.bsky.actor.profile
 
 `public_repo` sends its repo calls to the account's PDS, which works wherever the account is hosted. Without `~host`, sessionless repo reads go to the entryway (`ATP_HOST`, default `bsky.social`).
 
-A call that fails at the host raises `Error.Error.Xrpc_error (status, { error; message })`, for example `Xrpc_error (401, { error = "ExpiredToken"; _ })`.
+A call that fails at the host raises `Atproto.Error.Error.Xrpc_error (status, { error; message })`, for example `Xrpc_error (401, { error = "ExpiredToken"; _ })`.
 
 Search needs a session. On 2026-12-03 an unauthenticated `Feed.search_posts` call to `public.api.bsky.app` returned HTTP 403, so it is not part of the no-auth run above.
 

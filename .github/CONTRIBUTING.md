@@ -1,6 +1,6 @@
 # Contributing
 
-Pull requests are welcome. Package version on this tree is **1.0.2**.
+Pull requests are welcome. Package version on this tree is **2.0.0**.
 Install with `opam update` and `opam install atproto`.
 Contributors may pin a local clone or the GitHub tip (see
 [README.md](../README.md)). Product docs are in

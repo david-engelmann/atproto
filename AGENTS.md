@@ -5,17 +5,21 @@ This repository is an OCaml **client and protocol library** for the [AT Protocol
 ## Install and call
 
 - Package: `atproto`. Dune: `(libraries atproto)`.
-- Install **1.0.2** with `opam update && opam install atproto`. Pin the GitHub repo or a local clone for an unreleased tip.
+- Install **2.0.0** with `opam update && opam install atproto` (if `opam info atproto` does not list 2.0.0 yet: `opam pin add atproto git+https://github.com/david-engelmann/atproto.git#2.0.0`). Pin the GitHub repo or a local clone for an unreleased tip.
 - OCaml `>= 4.14.1` and `< 5.4`. System **libzstd** is required (Jetstream dict-zstd).
 - Public live tests skip unless `ATP_PUBLIC=1`. Default `opam install -t` / `@runtest` is offline. Credential hops stay on `ATP_AUTH`. Local TestNetwork: `ATP_LOCAL_PDS=1` or `ATP_HOST` on localhost selects those tests; `ATP_REQUIRE_LOCAL_PDS=1` makes a down stack fail instead of skip.
 - Public, unauthenticated starting point (needs the **public network**; `ATP_PUBLIC` only gates *tests*, not this example):
 
 ```ocaml
+open Atproto.Identity
+open Atproto.Feed
+
 let did = (Identity.resolve_handle "jay.bsky.team").did
 let feed = Feed.get_author_feed_page ~actor:did ~limit:5 ()
 ```
 
-XRPC errors raise `Error.Error.Xrpc_error (status, { error; message })`.
+Each `Atproto.X` holds a module `X`; open `Atproto.X` to use `X.f`.
+XRPC errors raise `Atproto.Error.Error.Xrpc_error (status, { error; message })`.
 Unauthenticated `Feed.search_posts` gets HTTP 403 from the public AppView;
 search needs a session.
 
