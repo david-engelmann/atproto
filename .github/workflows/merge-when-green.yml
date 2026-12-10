@@ -4,15 +4,14 @@
 # This workflow merges only after it verifies checks itself.
 #
 # Wake-ups are chosen so we cannot loop and never run PR-head YAML:
-# - workflow_run of TestSuite (this workflow is not named TestSuite)
+# - workflow_run of TestSuite (this workflow is not named TestSuite);
+#   TestSuite runs on opened / synchronize / reopened / ready_for_review
 # - check_run of lint-fmt / lint-doc only (this job is not those names)
-# - pull_request_target ready/opened/reopened (workflow file from main)
+# No pull_request_target: GitHub blocks it by default in public
+# repositories since 2026-12-02 (runs end in startup_failure).
 name: Merge when green
 
 on:
-  pull_request_target:
-    types: [opened, reopened, ready_for_review]
-    branches: [main]
   workflow_run:
     workflows: [TestSuite]
     types: [completed]
@@ -34,9 +33,7 @@ jobs:
     name: Merge when green
     runs-on: ubuntu-22.04
     if: >
-      (github.event_name == 'pull_request_target'
-        && github.event.pull_request.draft == false)
-      || (github.event_name == 'workflow_run'
+      (github.event_name == 'workflow_run'
         && github.event.workflow_run.conclusion == 'success')
       || (github.event_name == 'check_run'
         && github.event.check_run.conclusion == 'success'

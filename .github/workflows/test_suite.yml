@@ -8,6 +8,9 @@ on:
   push:
     branches: [ "main" ]
   pull_request:
+    # ready_for_review too, so merge-when-green wakes when a draft is
+    # marked ready.
+    types: [opened, synchronize, reopened, ready_for_review]
 
   #  schedule:
   #    - cron: '15 * * * *'
