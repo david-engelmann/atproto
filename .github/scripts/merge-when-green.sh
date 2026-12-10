@@ -161,14 +161,18 @@ should_merge_pr() {
   return 1
 }
 
+# Merges only the commit whose checks were verified: if the head moved
+# since, GitHub refuses the merge.
 enable_or_merge() {
   local n="$1"
-  log "PR #$n: squash-merging and deleting the head branch"
+  local oid="$2"
+  log "PR #$n: squash-merging ${oid:0:7} and deleting the head branch"
   if [[ -n "$DRY_RUN" ]]; then
     log "PR #$n: dry-run; not merging"
     return 0
   fi
-  gh pr merge "$n" --repo "$REPO" --squash --delete-branch --yes
+  gh pr merge "$n" --repo "$REPO" --squash --delete-branch \
+    --match-head-commit "$oid"
 }
 
 update_behind() {
@@ -195,6 +199,7 @@ process_prs() {
   fi
 
   local n title is_draft is_cross login mergeable status oid
+  local failed=0
   while IFS=$'\t' read -r n title is_draft is_cross login mergeable status oid; do
     [[ -z "$n" ]] && continue
     log "Considering PR #$n ($title) draft=$is_draft cross=$is_cross author=$login mergeable=$mergeable status=$status"
@@ -249,10 +254,12 @@ process_prs() {
       fi
     fi
 
-    if enable_or_merge "$n"; then
+    if enable_or_merge "$n" "$oid"; then
       log "PR #$n: merged"
     else
-      log "PR #$n: merge failed (reviews / branch protection / Allow auto-merge not involved — this workflow merges itself). Leave for a human."
+      # Fail the run so a merge that did not happen is visible.
+      log "::error::PR #$n: merge failed; leave it for a human."
+      failed=1
     fi
   done < <(printf '%s\n' "$prs" | jq -r '
     .[] | [
@@ -266,7 +273,7 @@ process_prs() {
       (.headRefOid // "")
     ] | @tsv
   ')
-  return 0
+  return "$failed"
 }
 
 run_self_test() {
