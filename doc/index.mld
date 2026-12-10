@@ -32,9 +32,14 @@ for the handle and the PDS. [ATP_PUBLIC] only gates {e tests}, not
 this snippet.
 
 {[
+open Atproto.Identity
+
 let did = (Identity.resolve_handle "jay.bsky.team").did
 let r = Identity.resolve did
 ]}
+
+Each [Atproto.X] holds a module [X], so [open Atproto.Identity] brings
+[Identity] into scope.
 
 Search needs a session: on 2026-12-03 an unauthenticated
 [Feed.search_posts] call to [public.api.bsky.app] returned HTTP 403.

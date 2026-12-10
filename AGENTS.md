@@ -11,11 +11,15 @@ This repository is an OCaml **client and protocol library** for the [AT Protocol
 - Public, unauthenticated starting point (needs the **public network**; `ATP_PUBLIC` only gates *tests*, not this example):
 
 ```ocaml
+open Atproto.Identity
+open Atproto.Feed
+
 let did = (Identity.resolve_handle "jay.bsky.team").did
 let feed = Feed.get_author_feed_page ~actor:did ~limit:5 ()
 ```
 
-XRPC errors raise `Error.Error.Xrpc_error (status, { error; message })`.
+Each `Atproto.X` holds a module `X`; open `Atproto.X` to use `X.f`.
+XRPC errors raise `Atproto.Error.Error.Xrpc_error (status, { error; message })`.
 Unauthenticated `Feed.search_posts` gets HTTP 403 from the public AppView;
 search needs a session.
 
