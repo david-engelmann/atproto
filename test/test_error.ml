@@ -2,8 +2,12 @@ open OUnit2
 open Atproto.Error
 open Atproto.Cohttp_client
 open Atproto.Client
+open Atproto.Auth
 open Atproto.Session
 open Atproto.Base64url
+open Atproto.Repo
+open Atproto.Sync
+open Atproto.Video
 
 let test_parse_rate_limit _ =
   let json =
@@ -235,6 +239,73 @@ let test_create_session_host_and_errors _ =
       assert_equal ~printer:Fun.id origin s.atp_host;
       assert_equal ~printer:Fun.id "did:plc:abc123xyz0001112223333" s.auth.did)
 
+(* Paths that do not go through Client (blob and CAR uploads, raw sync
+   bytes, video uploads, refreshSession) raise [Xrpc_error] too, instead
+   of handing an error body to a parser or back as data. *)
+let test_raw_http_paths_raise _ =
+  let json = "application/json" in
+  let err status name =
+    (status, json, Printf.sprintf {|{"error":"%s","message":"m"}|} name)
+  in
+  with_http_server
+    [
+      err 400 "BlobTooLarge";
+      err 400 "InvalidRequest";
+      err 400 "RepoNotFound";
+      err 400 "BlockNotFound";
+      err 400 "BlobNotFound";
+      err 401 "ExpiredToken";
+      err 400 "InvalidRequest";
+      err 401 "AuthMissing";
+    ]
+    (fun base ->
+      let origin =
+        String.sub base 0 (String.length base - String.length "/xrpc/")
+      in
+      let did = "did:plc:abc123xyz0001112223333" in
+      let s : Session.session =
+        {
+          username = "alice.test";
+          password = "x";
+          atp_host = origin;
+          auth =
+            {
+              exp = 0;
+              iat = 0;
+              scope = "com.atproto.access";
+              did;
+              jti = None;
+              token = "t";
+              refresh_token = Some "r";
+            };
+          did_doc = None;
+        }
+      in
+      let raises what status name f =
+        match f () with
+        | _ -> assert_failure (what ^ " should raise")
+        | exception Error.Xrpc_error (st, e) ->
+            assert_equal ~printer:string_of_int status st;
+            assert_equal ~printer:Fun.id name e.error
+      in
+      raises "uploadBlob" 400 "BlobTooLarge" (fun () ->
+          Repo.upload_blob s ~content_type:"image/png" "bytes");
+      raises "importRepo" 400 "InvalidRequest" (fun () ->
+          Repo.import_repo s "car");
+      raises "getRepo" 400 "RepoNotFound" (fun () ->
+          Sync.get_repo ~host:origin did);
+      raises "getBlocks" 400 "BlockNotFound" (fun () ->
+          Sync.get_blocks_bytes ~host:origin ~did ~cids:[ "bafy" ] ());
+      raises "getBlob" 400 "BlobNotFound" (fun () ->
+          Lwt_main.run (Sync.get_blob s did "bafy"));
+      raises "refreshSession" 401 "ExpiredToken" (fun () ->
+          Auth.refresh_auth_token_request "a" "r" "alice.test" did origin);
+      raises "uploadVideo" 400 "InvalidRequest" (fun () ->
+          Video.upload_video ~host:origin ~token:"t" ~did ~name:"v.mp4" "mp4");
+      raises "uploadPart" 401 "AuthMissing" (fun () ->
+          Video.upload_part ~host:origin ~token:"t" ~job_id:"j" ~part_number:1
+            "part"))
+
 let suite =
   "error"
   >::: [
@@ -248,6 +319,7 @@ let suite =
          "test_check_response" >:: test_check_response;
          "test_to_json_roundtrip" >:: test_to_json_roundtrip;
          "test_client_raises_on_http_error" >:: test_client_raises_on_http_error;
+         "test_raw_http_paths_raise" >:: test_raw_http_paths_raise;
          "test_create_session_host_and_errors"
          >:: test_create_session_host_and_errors;
        ]

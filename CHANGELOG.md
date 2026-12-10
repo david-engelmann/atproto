@@ -41,6 +41,13 @@ substitute for `git log`.
   `Error.Xrpc_error` when the host refuses the login, for example
   `(401, { error = "AuthenticationRequired"; _ })`, instead of a JSON
   decoding error.
+- The HTTP calls that did not go through `Client` now raise
+  `Error.Xrpc_error` on HTTP status 400 or above too:
+  `Repo.upload_blob`, `Repo.import_repo`, `Sync.get_repo` and the other
+  raw `com.atproto.sync` byte reads, `Sync.get_blob`,
+  `Sync.get_blocks_bytes`, `Video.upload_video`, `Video.upload_part`,
+  and `Auth.refresh_auth_token_request`. Before, an error body was
+  parsed as a result or returned as data.
 
 ## [2.0.0] - 2026-12-09
 

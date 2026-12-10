@@ -281,8 +281,7 @@ module Video = struct
         (upload_header_pairs ~token ~content_type)
     in
     let body =
-      Lwt_main.run
-        (Cohttp_client.Cohttp_client.post_data_with_headers url bytes headers)
+      Lwt_main.run (Cohttp_client.Cohttp_client.post_ok url bytes headers)
     in
     parse_upload_response (Yojson.Safe.from_string body)
 
@@ -523,8 +522,7 @@ module Video = struct
         (upload_header_pairs ~token ~content_type)
     in
     let body =
-      Lwt_main.run
-        (Cohttp_client.Cohttp_client.post_data_with_headers url bytes headers)
+      Lwt_main.run (Cohttp_client.Cohttp_client.post_ok url bytes headers)
     in
     parse_part_ack (Yojson.Safe.from_string body)
 

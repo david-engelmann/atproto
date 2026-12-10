@@ -471,7 +471,8 @@ module Repo = struct
       (create_repo_endpoint "uploadBlob")
 
   (** Upload bytes via [com.atproto.repo.uploadBlob]. Optional
-      [content_type] defaults to [application/octet-stream]. *)
+      [content_type] defaults to [application/octet-stream]. Raises
+      [Error.Error.Xrpc_error] if the PDS refuses the upload. *)
   let upload_blob (s : Session.session)
       ?(content_type = "application/octet-stream") (bytes : string) : blob_ref =
     let bearer_token = Session.bearer_token_from_session s in
@@ -480,9 +481,7 @@ module Repo = struct
         [ ("Content-Type", content_type); bearer_token ]
     in
     let url = upload_blob_url s in
-    let body =
-      Lwt_main.run (Cohttp_client.post_data_with_headers url bytes headers)
-    in
+    let body = Lwt_main.run (Cohttp_client.post_ok url bytes headers) in
     parse_blob_ref (Yojson.Safe.from_string body)
 
   type missing_blob = { cid : string; record_uri : string }
@@ -536,5 +535,5 @@ module Repo = struct
         [ ("Content-Type", "application/vnd.ipld.car"); bearer_token ]
     in
     let url = import_repo_url s in
-    Lwt_main.run (Cohttp_client.post_data_with_headers url car_bytes headers)
+    Lwt_main.run (Cohttp_client.post_ok url car_bytes headers)
 end
