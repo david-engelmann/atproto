@@ -47,6 +47,8 @@ Search needs a session: on 2026-12-03 an unauthenticated
 {1 Where to go next}
 
 {ul
+{- Everyday tasks (sign in, post with links and mentions, reply, like,
+   follow, images, feeds, errors): the {{!page-cookbook}Cookbook}}
 {- Resolve a handle or DID: {!Atproto.Identity} and {!Atproto.Did_plc}}
 {- Read a public repo with no session: {!Atproto.Repo}, see
    [examples/public_repo.ml]}

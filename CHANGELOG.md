@@ -25,6 +25,16 @@ substitute for `git log`.
   `local-spaces` job runs it.
 - `Session.create_session ?host`: log in to a given PDS instead of
   `ATP_HOST`.
+- Cookbook (`doc/cookbook.mld`, on the
+  [odoc site](https://david-engelmann.github.io/atproto/atproto/cookbook.html))
+  and `examples/cookbook.ml`: sign in, post with links, hashtags, and
+  mentions, reply, like, follow, post an image, read a feed, handle an
+  error, delete, and tail Jetstream. CI's `local-pds` job runs it.
+- `Facet.detect`: find links, hashtags, and mentions in post text, as
+  facets with UTF-8 byte offsets, so they are clickable. Mentions take
+  a handle resolver.
+- `Embed.images` and `Embed.image_of_blob`: an image embed from
+  `Repo.upload_blob`'s result.
 
 ### Changed
 

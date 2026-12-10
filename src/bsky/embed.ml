@@ -1029,6 +1029,20 @@ module Embed = struct
   let join_link ~code () : embed =
     `JoinLink { embed_type = "chat.bsky.embed.joinLink"; code }
 
+  (** One image for {!val-images}, from an uploaded blob: the [cid],
+      [mime_type], and [size] that [Repo.upload_blob] returns. [alt] is the
+      text a screen reader reads (default [""]). *)
+  let image_of_blob ?(alt = "") ~cid ~mime_type ~size () : image_data =
+    {
+      alt;
+      image = { image_type = "blob"; ref = { ref_link = cid }; mime_type; size };
+    }
+
+  (** An [app.bsky.embed.images] embed, for [Records.post ~embed]. A post
+      holds at most four images. *)
+  let images (images : image_data list) : embed =
+    `Image { embed_type = "app.bsky.embed.images"; images }
+
   let parse_embed_option json : embed option =
     let open Yojson.Safe.Util in
     match json |> member "embed" with

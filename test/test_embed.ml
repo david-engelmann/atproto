@@ -792,10 +792,33 @@ let test_join_link_embed _ =
   | `JoinLink e -> OUnit2.assert_equal ~printer:(fun x -> x) "abc123xyz" e.code
   | _ -> OUnit2.assert_failure "expected join link parse"
 
+let test_images_of_blobs _ =
+  let e =
+    Embed.images
+      [
+        Embed.image_of_blob ~alt:"a cat" ~cid:"bafkreiexample"
+          ~mime_type:"image/png" ~size:42 ();
+      ]
+  in
+  let j = Embed.embed_to_json e in
+  let open Yojson.Safe.Util in
+  assert_equal ~printer:Fun.id "app.bsky.embed.images"
+    (j |> member "$type" |> to_string);
+  let img = j |> member "images" |> index 0 in
+  assert_equal ~printer:Fun.id "a cat" (img |> member "alt" |> to_string);
+  let blob = img |> member "image" in
+  assert_equal ~printer:Fun.id "blob" (blob |> member "$type" |> to_string);
+  assert_equal ~printer:Fun.id "bafkreiexample"
+    (blob |> member "ref" |> member "$link" |> to_string);
+  assert_equal ~printer:Fun.id "image/png"
+    (blob |> member "mimeType" |> to_string);
+  assert_equal ~printer:string_of_int 42 (blob |> member "size" |> to_int)
+
 let suite =
   "embed"
   >::: [
          "test_parse_images" >:: test_parse_images;
+         "test_images_of_blobs" >:: test_images_of_blobs;
          "test_parse_video" >:: test_parse_video;
          "test_parse_video_view" >:: test_parse_video_view;
          "test_parse_record" >:: test_parse_record;

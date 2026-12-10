@@ -87,6 +87,7 @@ make test-pds
 eval "$(./scripts/local-atproto.sh env)"
 export ATP_REQUIRE_LOCAL_PDS=1
 dune exec -- test/test_local_pds.exe
+dune exec -- examples/cookbook.exe   # the Cookbook's recipes, as CI runs them
 ./scripts/local-atproto.sh down
 ```
 
@@ -126,6 +127,7 @@ make test-spaces
 ./scripts/local-spaces.sh up
 eval "$(./scripts/local-spaces.sh env)"
 dune exec -- test/test_space_live.exe
+dune exec -- examples/spaces_tour.exe   # the Spaces guide's tour, as CI runs it
 ./scripts/local-spaces.sh down
 ```
 

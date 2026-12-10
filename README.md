@@ -69,6 +69,8 @@ type   app.bsky.actor.profile
 
 A call that fails at the host raises `Atproto.Error.Error.Xrpc_error (status, { error; message })`, for example `Xrpc_error (401, { error = "ExpiredToken"; _ })`.
 
+For writing (sign in, post, reply, like, follow, images), see the [Cookbook](https://david-engelmann.github.io/atproto/atproto/cookbook.html).
+
 Search needs a session. On 2026-12-03 an unauthenticated `Feed.search_posts` call to `public.api.bsky.app` returned HTTP 403, so it is not part of the no-auth run above.
 
 ## Install
@@ -103,6 +105,7 @@ Browse APIs on the [odoc package page](https://david-engelmann.github.io/atproto
 | --- | --- |
 | opam package | https://opam.ocaml.org/packages/atproto/ |
 | API reference | https://david-engelmann.github.io/atproto/atproto/ (`dune build @doc` / `make doc`) |
+| Cookbook (sign in, post, reply, like, follow, images, feeds, errors) | https://david-engelmann.github.io/atproto/atproto/cookbook.html ([doc/cookbook.mld](doc/cookbook.mld)) |
 | Spaces guide | https://david-engelmann.github.io/atproto/atproto/spaces.html ([doc/spaces.mld](doc/spaces.mld)) |
 | Write-up (problem, mechanism, measured results) | [docs/WRITEUP.md](docs/WRITEUP.md) |
 | Release notes | [CHANGELOG.md](CHANGELOG.md) |
@@ -202,6 +205,7 @@ Examples under `examples/`. `dune build` typechecks them. None of them start a h
 | [`examples/quickstart.ml`](examples/quickstart.ml) | Public network: resolve a handle (entryway), then read its DID document for the handle and PDS; no `ATP_AUTH` |
 | [`examples/did_document.ml`](examples/did_document.ml) | Public network: read a `did:plc` document from the PLC directory and print the handle claim, signing key, and PDS |
 | [`examples/public_repo.ml`](examples/public_repo.ml) | Public network: resolve a handle to its PDS, then describe the repo, list a collection, and read one record with no session |
+| [`examples/cookbook.ml`](examples/cookbook.ml) | Local TestNetwork: sign in, post with detected links/hashtags/mentions, reply, like, follow, image post, author feed, error handling, delete; Jetstream tail with `ATP_PUBLIC=1` |
 | [`examples/offline.ml`](examples/offline.ml) | Typechecks the public API with no network |
 | [`examples/oauth_https_metadata.ml`](examples/oauth_https_metadata.ml) | HTTPS `client-metadata.json` + browser login (you still host the document) |
 | [`examples/client-metadata.json`](examples/client-metadata.json) | Sample public HTTPS OAuth client-metadata document (you still host it) |

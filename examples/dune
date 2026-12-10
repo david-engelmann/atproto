@@ -122,3 +122,10 @@
   (:standard -w +33 -warn-error +33))
  (libraries atproto yojson unix)
  (modules spaces_tour))
+
+(executable
+ (name cookbook)
+ (flags
+  (:standard -w +33 -warn-error +33))
+ (libraries atproto yojson unix)
+ (modules cookbook))
