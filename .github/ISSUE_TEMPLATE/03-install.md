@@ -17,17 +17,17 @@ labels: ""
 **Command and output**
 Paste the command and the error.
 
-**2.0.0** is the current release. Install with:
+**2.1.0** is the current release. Install with:
 
 ```shell
 opam update
 opam install atproto
 ```
 
-If `opam info atproto` does not list 2.0.0 yet, pin the tag:
+If `opam info atproto` does not list 2.1.0 yet, pin the tag:
 
 ```shell
-opam pin add atproto git+https://github.com/david-engelmann/atproto.git#2.0.0
+opam pin add atproto git+https://github.com/david-engelmann/atproto.git#2.1.0
 ```
 
 For an unreleased tip or local clone, pin this repository:

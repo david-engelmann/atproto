@@ -3,15 +3,25 @@
 All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Current package version is **2.0.0** (`dune-project` / `atproto.opam`),
-tagged [`2.0.0`](https://github.com/david-engelmann/atproto/releases/tag/2.0.0).
-The prior release, **1.0.2**, is on ocaml/opam-repository.
+Current package version is **2.1.0** (`dune-project` / `atproto.opam`),
+tagged [`2.1.0`](https://github.com/david-engelmann/atproto/releases/tag/2.1.0).
+**2.0.0** was tagged but goes to ocaml/opam-repository as 2.1.0, which
+contains it. The prior opam release is **1.0.2**.
 
 This file is the human-readable release history. PR numbers are
 included sparingly so a change can be traced; they are not a
 substitute for `git log`.
 
 ## [Unreleased]
+
+## [2.1.0] - 2026-12-10
+
+Guides and helpers so the documentation works as written: a Spaces
+guide with a live tour, a Cookbook for everyday tasks, `Facet.detect`,
+image-embed helpers, and `Session.create_session ?host`. HTTP errors
+outside `Client` now raise. Everything in 2.0.0 is included; 2.0.0
+itself is not published to opam, so on opam this release follows
+1.0.2 (see 2.0.0 below for its breaking changes).
 
 ### Added
 
