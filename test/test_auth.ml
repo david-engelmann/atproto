@@ -151,6 +151,18 @@ let test_origin_of_host _ =
     Auth.scheme_from_env
     (String.sub origin 0 (String.index origin ':'))
 
+let test_origin_of_host_keeps_origin _ =
+  let p = Fun.id in
+  OUnit2.assert_equal ~printer:p "http://localhost:2583"
+    (Auth.origin_of_host "http://localhost:2583");
+  OUnit2.assert_equal ~printer:p "https://pds.example"
+    (Auth.origin_of_host "https://pds.example/");
+  OUnit2.assert_equal ~printer:p "HTTP://localhost:2583"
+    (Auth.origin_of_host "HTTP://localhost:2583");
+  OUnit2.assert_equal ~printer:p
+    "http://localhost:2583/xrpc/com.atproto.server.createSession"
+    (Auth.create_session_url "http://localhost:2583")
+
 let test_public_live_enabled_matches_env _ =
   let truthy v =
     List.mem
@@ -216,6 +228,7 @@ let suite =
          "test_create_session_url" >:: test_create_session_url;
          "test_refresh_session_url" >:: test_refresh_session_url;
          "test_origin_of_host" >:: test_origin_of_host;
+         "test_origin_of_host_keeps_origin" >:: test_origin_of_host_keeps_origin;
          "test_public_live_enabled_matches_env"
          >:: test_public_live_enabled_matches_env;
          "test_make_auth_token_request_valid_info"

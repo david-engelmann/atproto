@@ -412,6 +412,15 @@ jobs:
           set +a
           opam exec -- dune exec -- test/test_space_live.exe 2>&1 | tee local_spaces_runtest.log
 
+      - name: Spaces tour example
+        run: |
+          set -euo pipefail
+          set -a
+          # shellcheck disable=SC1091
+          . docker/space-env/generated.env
+          set +a
+          opam exec -- dune exec -- examples/spaces_tour.exe 2>&1 | tee -a local_spaces_runtest.log
+
       - name: Network logs
         if: always()
         run: ./scripts/local-spaces.sh logs | tail -n 200

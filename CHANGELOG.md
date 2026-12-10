@@ -13,11 +13,34 @@ substitute for `git log`.
 
 ## [Unreleased]
 
+### Added
+
+- Spaces guide (`doc/spaces.mld`, on the
+  [odoc site](https://david-engelmann.github.io/atproto/atproto/spaces.html)):
+  terms, a step-by-step walk through `Space_xrpc`, errors, and how the
+  client is tested.
+- `examples/spaces_tour.ml`: a space end to end (create, add a member
+  on another PDS, write, MAC-verified read, writer set, incremental
+  sync, refusal, delete) against the official PDS as space host. CI's
+  `local-spaces` job runs it.
+- `Session.create_session ?host`: log in to a given PDS instead of
+  `ATP_HOST`.
+
 ### Changed
 
 - `atproto.opam` declares `x-maintenance-intent: ["(latest)"]`: only
   the latest release gets fixes, as `SECURITY.md` says (opam-repository
   archiving policy).
+- `Auth.origin_of_host` returns a host that already has an `http://` or
+  `https://` scheme as given, so `~host:"http://localhost:2583"` works
+  without `ATP_SCHEME`.
+
+### Fixed
+
+- `Session.create_session` (and `Auth.make_auth_token_request`) raise
+  `Error.Xrpc_error` when the host refuses the login, for example
+  `(401, { error = "AuthenticationRequired"; _ })`, instead of a JSON
+  decoding error.
 
 ## [2.0.0] - 2026-12-09
 

@@ -45,6 +45,7 @@ Official lexicons are pinned in `lexicons/official-nsids.json`: bluesky-social/a
 | --- | --- |
 | What to install / first call | [README.md](README.md) |
 | What each module is for | README library map + [odoc](https://david-engelmann.github.io/atproto/atproto/) |
+| How to use Spaces | [Spaces guide](https://david-engelmann.github.io/atproto/atproto/spaces.html) (`doc/spaces.mld`), `examples/spaces_tour.ml` |
 | What shipped when | [CHANGELOG.md](CHANGELOG.md) |
 | How to contribute / local TestNetwork | [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md) |
 | Env names | `sample.env` |

@@ -55,8 +55,19 @@ module Auth = struct
         if s = "http" then "http" else "https"
     | None -> "https"
 
-  (** [ATP_SCHEME://host] ([https] unless [ATP_SCHEME=http]). *)
-  let origin_of_host (host : string) : string = scheme_from_env ^ "://" ^ host
+  (** [ATP_SCHEME://host] ([https] unless [ATP_SCHEME=http]). A [host]
+      that already starts with [http://] or [https://] is an origin and is
+      returned as given, less any trailing [/], so
+      [~host:"http://localhost:2583"] works without [ATP_SCHEME]. *)
+  let origin_of_host (host : string) : string =
+    let has_prefix p =
+      String.length host >= String.length p
+      && String.lowercase_ascii (String.sub host 0 (String.length p)) = p
+    in
+    if has_prefix "http://" || has_prefix "https://" then
+      let n = String.length host in
+      if n > 0 && host.[n - 1] = '/' then String.sub host 0 (n - 1) else host
+    else scheme_from_env ^ "://" ^ host
 
   let print_auth (a : auth) : unit =
     Printf.printf "exp: %d\n" a.exp;
@@ -179,7 +190,10 @@ module Auth = struct
     in
     `Assoc fields
 
-  (** POST [com.atproto.server.createSession] and return the raw body. *)
+  (** POST [com.atproto.server.createSession] and return the raw body.
+      Raises [Error.Error.Xrpc_error] on HTTP status 400 or above, for
+      example [Xrpc_error (401, { error = "AuthenticationRequired"; _ })]
+      for a wrong password. *)
   let make_auth_token_request ?auth_factor_token ?allow_takendown
       (username : string) (password : string) (personal_data_server : string) :
       string =
@@ -189,7 +203,15 @@ module Auth = struct
         (create_session_body ~identifier:username ~password ?auth_factor_token
            ?allow_takendown ())
     in
-    Lwt_main.run (Cohttp_client.post_data url data)
+    let headers =
+      Cohttp_client.create_headers_from_pairs
+        [ Cohttp_client.application_json_setting_tuple ]
+    in
+    let status, body =
+      Lwt_main.run (Cohttp_client.post_with_status url data headers)
+    in
+    Error.Error.check_response ~status body;
+    body
 
   let refresh_session_url (personal_data_server : string) : string =
     let base_endpoint = get_base_endpoint in
