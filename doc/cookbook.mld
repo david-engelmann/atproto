@@ -1,0 +1,219 @@
+{0 Cookbook}
+
+Everyday tasks with this package: sign in, post with links and
+mentions, reply, like, follow, post an image, read a feed, handle an
+error, delete, and follow the live network. For permissioned data, see
+the {{!page-spaces}Spaces guide}.
+
+Every recipe below comes from [examples/cookbook.ml], which CI runs
+against the official TestNetwork (the [local-pds] job). The snippets
+assume:
+
+{[
+open Atproto.Auth
+open Atproto.Session
+open Atproto.Identity
+open Atproto.Repo
+open Atproto.Records
+open Atproto.Facet
+open Atproto.Embed
+open Atproto.Notification
+open Atproto.Feed
+open Atproto.Syntax
+open Atproto.Error
+open Atproto.At_uri
+open Atproto.Jetstream
+]}
+
+Each [Atproto.X] holds a module [X], so [open Atproto.Session] brings
+[Session] into scope.
+
+{1:run Run it}
+
+The example writes to an account, so it only runs against a local PDS.
+Start the TestNetwork as
+{{:https://github.com/david-engelmann/atproto/blob/main/.github/CONTRIBUTING.md}CONTRIBUTING}
+describes, then:
+
+{v
+ATP_LOCAL_PDS=1 ATP_SCHEME=http ATP_HOST=localhost:2583 \
+ATP_APPVIEW_HOST=localhost:2584 ATP_AUTH=alice.test:hunter2 \
+  dune exec -- examples/cookbook.exe
+v}
+
+Output on 2026-12-10 (OCaml 4.14, Linux, [@atproto/dev-env] 0.8.6).
+Record keys and DIDs are new on every run. The [jetstream] lines come
+from the public network and appear only with [ATP_PUBLIC=1].
+
+{v
+signed in  alice.test
+posted     3n4byrjeh6s2r
+  facet    tag     #atproto -> atproto
+  facet    link    https://atproto.com -> https://atproto.com
+  facet    mention @bob.test -> did:plc:roflxhfmn5gunqpasfhsmk25
+replied    3n4byrjmb6s2r
+liked      3n4byrjp7w22r
+followed   bob.test
+image      3n4byrkcyq22r (image/png, 70 bytes)
+read back  "Hello from OCaml 🐫 #atproto https://atproto.com @bob.test"
+feed       newest post by alice.test: "A very small picture."
+error      HTTP 400 RecordNotFound
+deleted    5 records
+jetstream  create app.bsky.feed.post
+jetstream  create app.bsky.feed.post
+jetstream  create app.bsky.feed.post
+v}
+
+{1:sign-in Sign in}
+
+{[
+let s = Session.create_session "alice.example.com" "app-password"
+let me = s.auth.did
+]}
+
+Use an {{:https://bsky.app/settings/app-passwords}App Password}, not
+the account password. The session goes to [ATP_HOST] (default
+[bsky.social]); pass [~host] for another PDS, as a host name or a full
+origin such as [http://localhost:2583]. A refused login raises
+[Error.Xrpc_error (401, { error = "AuthenticationRequired"; _ })].
+Apps that sign other people in use OAuth instead: see
+{!Atproto.Oauth} and [examples/oauth_https_metadata.ml].
+
+{1:post Post with links, hashtags, and mentions}
+
+Links, hashtags, and mentions are only clickable when the post carries
+{e facets}: the byte ranges they cover. {!Atproto.Facet.Facet.detect}
+finds them. Mentions need the mentioned account's DID, so pass a
+function that resolves handles; without it, mentions stay plain text.
+
+{[
+let resolve_handle h =
+  try Some (Identity.resolve_handle h).did with _ -> None
+
+let text = "Hello from OCaml 🐫 #atproto https://atproto.com @bob.test"
+let facets = Facet.detect ~resolve_handle text
+
+let post =
+  Repo.create_record_json s me Records.nsid_post
+    (Records.post ~text ~created_at:(Syntax.now_datetime ()) ~facets ())
+(* post.uri is at://<did>/app.bsky.feed.post/<rkey>; post.cid its CID. *)
+]}
+
+Offsets count UTF-8 bytes, not characters, as the protocol requires:
+the camel above is four bytes. A bare domain such as [example.com] is
+not linked; write [https://example.com].
+
+{1:reply Reply}
+
+A reply names the thread's root post and the post it answers. For a
+reply to a top-level post they are the same.
+
+{[
+let parent : Notification.strong_ref = { uri = post.uri; cid = post.cid }
+
+let reply =
+  Repo.create_record_json s me Records.nsid_post
+    (Records.post ~text:"And a reply." ~created_at:(Syntax.now_datetime ())
+       ~reply:{ root = parent; parent } ())
+]}
+
+{1:like Like and follow}
+
+{[
+let like =
+  Repo.create_record_json s me Records.nsid_like
+    (Records.like ~uri:post.uri ~cid:post.cid
+       ~created_at:(Syntax.now_datetime ()) ())
+
+let follow =
+  Repo.create_record_json s me Records.nsid_follow
+    (Records.follow ~subject:(Identity.resolve_handle "bob.test").did
+       ~created_at:(Syntax.now_datetime ()) ())
+]}
+
+[Records] also builds reposts, blocks, lists, starter packs, and the
+other [app.bsky] records.
+
+{1:image Post an image}
+
+Upload the bytes first, then embed the blob the PDS returns. A post
+holds up to four images.
+
+{[
+let blob = Repo.upload_blob s ~content_type:"image/png" png_bytes
+
+let image =
+  Repo.create_record_json s me Records.nsid_post
+    (Records.post ~text:"A very small picture."
+       ~created_at:(Syntax.now_datetime ())
+       ~embed:
+         (Embed.images
+            [ Embed.image_of_blob ~alt:"One transparent pixel" ~cid:blob.cid
+                ~mime_type:blob.mime_type ~size:blob.size () ])
+       ())
+]}
+
+Write [alt] text: screen readers read it.
+
+{1:read Read records and feeds}
+
+Records come straight from the PDS. Feeds come from the AppView, which
+indexes a new post a moment after it is written.
+
+{[
+let got =
+  Repo.get_record_parsed ~session:s ~repo:me ~collection:Records.nsid_post
+    ~rkey:(Option.get (Uri.of_string post.uri).rkey) ()
+
+let page = Feed.get_author_feed_page ~session:s ~actor:me ~limit:10 ()
+]}
+
+Public data needs no session: see the quick start on the
+{{!page-index}front page}.
+
+{1:errors Handle errors}
+
+A host that refuses a call raises
+[Error.Xrpc_error (status, { error; message })]:
+
+{[
+match
+  Repo.get_record_parsed ~session:s ~repo:me ~collection:Records.nsid_post
+    ~rkey:"3zzzzzzzzzzzz" ()
+with
+| r -> Some r
+| exception Error.Xrpc_error (400, { error = "RecordNotFound"; _ }) -> None
+]}
+
+[ExpiredToken] (HTTP 400 or 401) means the access token ran out: call
+[Session.refresh_session_auth] and retry.
+
+{1:delete Delete}
+
+{[
+let () =
+  ignore
+    (Repo.delete_record s me Records.nsid_post
+       (Option.get (Uri.of_string post.uri).rkey))
+]}
+
+{1:jetstream Follow the live network}
+
+Jetstream streams every public commit as JSON, with no account:
+
+{[
+let filter =
+  { Jetstream.empty_filter with
+    collections = [ Records.nsid_post ];
+    kinds = [ Jetstream.Commit ] }
+
+let () =
+  Jetstream.subscribe ~filter ~max_messages:3 (function
+    | `Commit (c : Jetstream.commit) ->
+        Printf.printf "%s %s\n" c.operation c.collection
+    | _ -> ())
+]}
+
+For the raw firehose (CBOR, with signed commits) use
+{!Atproto.Firehose}; to keep an index of repos, see {!Atproto.Repo_sync}
+and [examples/repo_sync_indexer.ml].

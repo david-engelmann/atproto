@@ -165,4 +165,202 @@ module Facet = struct
         facet_index = { byte_start; byte_end };
         features = [ { tag; tag_type = "app.bsky.richtext.facet#tag" } ];
       }
+
+  (* ---- Detection ---- *)
+
+  (* Byte length of the whitespace code point at [i] (JavaScript [\s]),
+     or 0. *)
+  let space_len (text : string) (i : int) : int =
+    let n = String.length text in
+    let at k b = i + k < n && text.[i + k] = b in
+    if i >= n then 0
+    else
+      match text.[i] with
+      | ' ' | '\t' | '\n' | '\r' | '\x0b' | '\x0c' -> 1
+      | '\xC2' when at 1 '\xA0' -> 2
+      | '\xE1' when at 1 '\x9A' && at 2 '\x80' -> 3
+      | '\xE2'
+        when at 1 '\x80'
+             && i + 2 < n
+             &&
+             let c = Char.code text.[i + 2] in
+             (c >= 0x80 && c <= 0x8A) || c = 0xA8 || c = 0xA9 || c = 0xAF ->
+          3
+      | '\xE2' when at 1 '\x81' && at 2 '\x9F' -> 3
+      | '\xE3' when at 1 '\x80' && at 2 '\x80' -> 3
+      | '\xEF' when at 1 '\xBB' && at 2 '\xBF' -> 3
+      | _ -> 0
+
+  (* True when a whitespace code point ends just before byte [i]. *)
+  let space_before (text : string) (i : int) : bool =
+    List.exists (fun k -> i - k >= 0 && space_len text (i - k) = k) [ 1; 2; 3 ]
+
+  let token_end (text : string) (i : int) : int =
+    let n = String.length text in
+    let rec go j = if j >= n || space_len text j > 0 then j else go (j + 1) in
+    go i
+
+  let starts_with_ci (text : string) (i : int) (p : string) : bool =
+    let m = String.length p in
+    i + m <= String.length text
+    && String.lowercase_ascii (String.sub text i m) = p
+
+  (* ASCII characters of Unicode category P (punctuation). *)
+  let is_ascii_punct = function
+    | '!' | '"' | '#' | '%' | '&' | '\'' | '(' | ')' | '*' | ',' | '-' | '.'
+    | '/' | ':' | ';' | '?' | '@' | '[' | '\\' | ']' | '_' | '{' | '}' ->
+        true
+    | _ -> false
+
+  let is_handle_char = function
+    | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' | '.' | '-' -> true
+    | _ -> false
+
+  (* Code points in a hashtag body that end it, as upstream: soft hyphen,
+     word joiner, hair space, zero-width (non-)joiners, and U+20E2. *)
+  let tag_break_len (text : string) (i : int) : int =
+    let n = String.length text in
+    let at k b = i + k < n && text.[i + k] = b in
+    if i >= n then 0
+    else
+      match text.[i] with
+      | '\xC2' when at 1 '\xAD' -> 2
+      | '\xE2' when at 1 '\x81' && at 2 '\xA0' -> 3
+      | '\xE2'
+        when at 1 '\x80'
+             && i + 2 < n
+             &&
+             let c = Char.code text.[i + 2] in
+             c >= 0x8A && c <= 0x8D ->
+          3
+      | '\xE2' when at 1 '\x83' && at 2 '\xA2' -> 3
+      | _ -> 0
+
+  let code_points (s : string) : int =
+    let n = ref 0 in
+    String.iter (fun c -> if Char.code c land 0xC0 <> 0x80 then incr n) s;
+    !n
+
+  let detect_link text i =
+    if
+      (i = 0 || space_before text i || text.[i - 1] = '(')
+      && (starts_with_ci text i "https://" || starts_with_ci text i "http://")
+    then
+      let scheme = if starts_with_ci text i "https://" then 8 else 7 in
+      let j = token_end text i in
+      let uri = String.sub text i (j - i) in
+      let uri =
+        let m = String.length uri in
+        if m > 0 && String.contains ".,;:!?" uri.[m - 1] then
+          String.sub uri 0 (m - 1)
+        else uri
+      in
+      let uri =
+        let m = String.length uri in
+        if m > 0 && uri.[m - 1] = ')' && not (String.contains uri '(') then
+          String.sub uri 0 (m - 1)
+        else uri
+      in
+      if String.length uri > scheme then
+        Some (link ~byte_start:i ~byte_end:(i + String.length uri) uri, j)
+      else None
+    else None
+
+  let detect_mention ~resolve_handle text i =
+    if text.[i] = '@' && (i = 0 || space_before text i || text.[i - 1] = '(')
+    then
+      let n = String.length text in
+      let rec go j =
+        if j < n && is_handle_char text.[j] then go (j + 1) else j
+      in
+      let j = go (i + 1) in
+      let rec trim j =
+        if j > i + 1 && (text.[j - 1] = '.' || text.[j - 1] = '-') then
+          trim (j - 1)
+        else j
+      in
+      let j = trim j in
+      let handle = String.sub text (i + 1) (j - i - 1) in
+      if
+        handle = ""
+        || (j < n && text.[j] = '_')
+        || not (Syntax.Syntax.is_valid_handle handle)
+      then None
+      else
+        match resolve_handle handle with
+        | Some did -> Some (mention ~byte_start:i ~byte_end:j did, j)
+        | None -> None
+    else None
+
+  let detect_tag text i =
+    let hash_len =
+      if text.[i] = '#' then 1
+      else if starts_with_ci text i "\xEF\xBC\x83" then 3
+      else 0
+    in
+    if hash_len > 0 && (i = 0 || space_before text i) then
+      let k = i + hash_len in
+      if starts_with_ci text k "\xEF\xB8\x8F" then None
+      else
+        let n = String.length text in
+        let rec go j =
+          if j >= n || space_len text j > 0 || tag_break_len text j > 0 then j
+          else go (j + 1)
+        in
+        let j = go k in
+        let rec trim j =
+          if j > k && is_ascii_punct text.[j - 1] then trim (j - 1) else j
+        in
+        let e = trim j in
+        let body = String.sub text k (e - k) in
+        let has_word =
+          String.exists
+            (fun c -> not (is_ascii_punct c || (c >= '0' && c <= '9')))
+            body
+        in
+        if body = "" || (not has_word) || code_points body > 64 then None
+        else Some (tag ~byte_start:i ~byte_end:e body, j)
+    else None
+
+  (** Links, hashtags, and mentions in [text], as facets with UTF-8 byte
+      offsets, in order, as the Bluesky app detects them.
+
+      {ul
+      {- A link starts with [http://] or [https://] and runs to the next
+         whitespace, less one trailing [. , ; : ! ?] and an unmatched
+         [)]. A bare domain such as [example.com] is not linked.}
+      {- A hashtag is [#] (or [＃]) and up to 64 characters that are not
+         all digits, less trailing punctuation.}
+      {- A mention is [@handle]. It becomes a facet only when
+         [resolve_handle] returns the handle's DID; without
+         [resolve_handle] mentions stay plain text. Pass
+         [fun h -> try Some (Identity.resolve_handle h).did with _ -> None]
+         to look handles up.}}
+
+      Links and mentions may follow whitespace or [(]; hashtags follow
+      whitespace. Use the result as [Records.post ~facets]. *)
+  let detect ?(resolve_handle = fun _ -> None) (text : string) : facet list =
+    let n = String.length text in
+    let rec go i acc =
+      if i >= n then List.rev acc
+      else
+        let found =
+          match detect_link text i with
+          | Some _ as r -> r
+          | None -> (
+              match detect_mention ~resolve_handle text i with
+              | Some _ as r -> r
+              | None -> detect_tag text i)
+        in
+        match found with
+        | Some (f, next) -> go (max next (i + 1)) (f :: acc)
+        | None -> go (i + 1) acc
+    in
+    go 0 []
+
+  (** [(byte_start, byte_end)] of a facet. *)
+  let byte_range : facet -> int * int = function
+    | `Mention m -> (m.facet_index.byte_start, m.facet_index.byte_end)
+    | `Link l -> (l.facet_index.byte_start, l.facet_index.byte_end)
+    | `Tag t -> (t.facet_index.byte_start, t.facet_index.byte_end)
 end

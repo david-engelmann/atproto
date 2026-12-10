@@ -346,6 +346,17 @@ jobs:
             opam exec -- dune exec -- test/test_local_oauth.exe
           } 2>&1 | tee local_pds_runtest.log
 
+      - name: Cookbook example
+        run: |
+          set -euo pipefail
+          if [ -f docker/dev-env/generated.env ]; then
+            set -a
+            # shellcheck disable=SC1091
+            . docker/dev-env/generated.env
+            set +a
+          fi
+          opam exec -- dune exec -- examples/cookbook.exe 2>&1 | tee -a local_pds_runtest.log
+
       - name: Network logs
         if: always()
         run: ./scripts/local-atproto.sh logs
