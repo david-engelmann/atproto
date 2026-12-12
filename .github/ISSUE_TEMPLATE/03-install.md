@@ -24,12 +24,6 @@ opam update
 opam install atproto
 ```
 
-If `opam info atproto` does not list 2.1.0 yet, pin the tag:
-
-```shell
-opam pin add atproto git+https://github.com/david-engelmann/atproto.git#2.1.0
-```
-
 For an unreleased tip or local clone, pin this repository:
 
 ```shell

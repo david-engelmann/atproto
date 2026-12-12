@@ -5,8 +5,9 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Current package version is **2.1.0** (`dune-project` / `atproto.opam`),
 tagged [`2.1.0`](https://github.com/david-engelmann/atproto/releases/tag/2.1.0).
-**2.0.0** was tagged but goes to ocaml/opam-repository as 2.1.0, which
-contains it. The prior opam release is **1.0.2**.
+2.1.0 is on opam (ocaml/opam-repository#31440). **2.0.0** was tagged
+but never published to opam; 2.1.0 contains it. The prior opam release
+is **1.0.2**.
 
 This file is the human-readable release history. PR numbers are
 included sparingly so a change can be traced; they are not a
