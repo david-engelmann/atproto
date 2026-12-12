@@ -1516,16 +1516,13 @@ module Unspecced = struct
       [app.bsky.unspecced.getAtmosphereTimeline] (session required).
       Optional [cursor] maps to the lexicon query.
 
-      Deprecated: upstream removed this lexicon as unused
+      @deprecated Upstream removed this lexicon as unused
       (bluesky-social/bsky#125). Use [get_atmosphere_timeline_v2]. *)
   let get_atmosphere_timeline (s : Session.session) ?cursor () :
       atmosphere_timeline =
     Client.get_json ~session:s "app.bsky.unspecced.getAtmosphereTimeline"
       (get_atmosphere_timeline_body ?cursor ())
     |> parse_atmosphere_timeline
-  [@@ocaml.deprecated
-    "app.bsky.unspecced.getAtmosphereTimeline was removed upstream; use \
-     get_atmosphere_timeline_v2."]
 
   (** The session's pre-grouped Atmosphere activity timeline via
       [app.bsky.unspecced.getAtmosphereTimelineV2] (session required).

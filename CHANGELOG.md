@@ -22,8 +22,9 @@ substitute for `git log`.
 
 ### Deprecated
 
-- `Unspecced.get_atmosphere_timeline`: its endpoint was removed
-  upstream (bluesky-social/bsky#125). Use `get_atmosphere_timeline_v2`.
+- `Unspecced.get_atmosphere_timeline` (marked `@deprecated` in its
+  docs): its endpoint was removed upstream (bluesky-social/bsky#125).
+  Use `get_atmosphere_timeline_v2`.
 
 ## [2.1.0] - 2026-12-10
 
