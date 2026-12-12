@@ -23,7 +23,7 @@ import urllib.request
 from pathlib import Path
 
 DEFAULT_ATPROTO_SHA = "ba4721bc410c3c3c9aba906497a3b24ba4f135d6"
-DEFAULT_BSKY_SHA = "cfaf2d9b0efd573fa142e42bb7c05dc9af55be8a"
+DEFAULT_BSKY_SHA = "fa940b21fa0d793c2961ef7574e56bf159a16282"
 MAIN_TYPES = ("query", "procedure", "subscription", "record", "permission-set")
 TARBALL_URL = "https://codeload.github.com/bluesky-social/{repo}/tar.gz/{sha}"
 

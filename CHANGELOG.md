@@ -14,6 +14,18 @@ substitute for `git log`.
 
 ## [Unreleased]
 
+### Changed
+
+- Lexicon pin: bluesky-social/bsky `cfaf2d9b` → `fa940b21` (429 NSIDs).
+  Upstream removed `app.bsky.unspecced.getAtmosphereTimeline` and gave
+  `getAtmosphereApps` a `featured` category.
+
+### Deprecated
+
+- `Unspecced.get_atmosphere_timeline` (marked `@deprecated` in its
+  docs): its endpoint was removed upstream (bluesky-social/bsky#125).
+  Use `get_atmosphere_timeline_v2`.
+
 ## [2.1.0] - 2026-12-10
 
 Guides and helpers so the documentation works as written: a Spaces
