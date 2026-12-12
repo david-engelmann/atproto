@@ -1422,9 +1422,9 @@ module Unspecced = struct
                records) );
       ]
 
-  (** Query-string pairs for [app.bsky.unspecced.getAtmosphereTimeline]
-      and [app.bsky.unspecced.getAtmosphereTimelineV2]. Currently sent
-      fields only: optional [cursor]. *)
+  (** Query-string pairs for [app.bsky.unspecced.getAtmosphereTimelineV2]
+      (and the removed v1 [getAtmosphereTimeline]). Currently sent fields
+      only: optional [cursor]. *)
   let get_atmosphere_timeline_body ?cursor () : (string * string) list =
     Client.opt_pair "cursor" cursor
 
@@ -1440,8 +1440,11 @@ module Unspecced = struct
     |> parse_atmosphere_skeleton ~field:"items"
 
   (** Curated Atmosphere apps via [app.bsky.unspecced.getAtmosphereApps].
-      Optional [category] maps to the lexicon query. Works without a
-      session; with one, app profiles include viewer state. *)
+      Optional [category] maps to the lexicon query: ["featured"] returns
+      up to 10 featured apps in curated order, any other value matches an
+      app card's category exactly, and omitting it returns all apps.
+      Works without a session; with one, app profiles include viewer
+      state. *)
   let get_atmosphere_apps ?session ?host ?category () : atmosphere_apps =
     Client.get_json ?session ?host "app.bsky.unspecced.getAtmosphereApps"
       (get_atmosphere_apps_body ?category ())
@@ -1511,12 +1514,18 @@ module Unspecced = struct
 
   (** The session's Atmosphere activity timeline via
       [app.bsky.unspecced.getAtmosphereTimeline] (session required).
-      Optional [cursor] maps to the lexicon query. *)
+      Optional [cursor] maps to the lexicon query.
+
+      Deprecated: upstream removed this lexicon as unused
+      (bluesky-social/bsky#125). Use [get_atmosphere_timeline_v2]. *)
   let get_atmosphere_timeline (s : Session.session) ?cursor () :
       atmosphere_timeline =
     Client.get_json ~session:s "app.bsky.unspecced.getAtmosphereTimeline"
       (get_atmosphere_timeline_body ?cursor ())
     |> parse_atmosphere_timeline
+  [@@ocaml.deprecated
+    "app.bsky.unspecced.getAtmosphereTimeline was removed upstream; use \
+     get_atmosphere_timeline_v2."]
 
   (** The session's pre-grouped Atmosphere activity timeline via
       [app.bsky.unspecced.getAtmosphereTimelineV2] (session required).

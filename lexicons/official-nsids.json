@@ -2,7 +2,7 @@
   "source": "https://github.com/bluesky-social/atproto",
   "sha": "ba4721bc410c3c3c9aba906497a3b24ba4f135d6",
   "bsky_source": "https://github.com/bluesky-social/bsky",
-  "bsky_sha": "cfaf2d9b0efd573fa142e42bb7c05dc9af55be8a",
+  "bsky_sha": "fa940b21fa0d793c2961ef7574e56bf159a16282",
   "main_types": [
     "query",
     "procedure",
@@ -10,10 +10,10 @@
     "record",
     "permission-set"
   ],
-  "lexicon_json_count": 479,
-  "nsid_count": 430,
+  "lexicon_json_count": 478,
+  "nsid_count": 429,
   "counts": {
-    "query": 220,
+    "query": 219,
     "procedure": 171,
     "subscription": 4,
     "record": 25,
@@ -618,11 +618,6 @@
     {
       "id": "app.bsky.unspecced.getAtmosphereRecordViews",
       "type": "procedure",
-      "repo": "bsky"
-    },
-    {
-      "id": "app.bsky.unspecced.getAtmosphereTimeline",
-      "type": "query",
       "repo": "bsky"
     },
     {

@@ -164,7 +164,7 @@ bluesky-social/bsky (`app.bsky`, `chat.bsky`, `network.bsky`). Both
 are pinned in `lexicons/official-nsids.json`: atproto
 [`ba4721bc41`](https://github.com/bluesky-social/atproto/commit/ba4721bc410c3c3c9aba906497a3b24ba4f135d6)
 and bsky
-[`cfaf2d9b0e`](https://github.com/bluesky-social/bsky/commit/cfaf2d9b0efd573fa142e42bb7c05dc9af55be8a).
+[`fa940b21fa`](https://github.com/bluesky-social/bsky/commit/fa940b21fa0d793c2961ef7574e56bf159a16282).
 `scripts/gen-official-nsids.py ATPROTO_SHA BSKY_SHA` rebuilds the
 manifest; the `lexicon-pin` workflow fails when either repo's
 lexicons move past its pin. TestSuite
