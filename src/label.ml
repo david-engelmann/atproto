@@ -286,8 +286,9 @@ module Label = struct
 
   (** Query labels matching [uri_patterns] via [com.atproto.label.queryLabels].
       Each pattern may be a full AT URI or a prefix ending in [*]. Returns
-      the raw JSON body. [sources] are labeler DIDs: the lexicon makes them
-      optional, but Bluesky's AppView refuses a query without them. *)
+      the raw JSON body. [sources] are labeler DIDs. Bluesky's AppView
+      refuses a query without [sources] or with a [*] pattern; a labeler's
+      own host may take both. *)
   let query_labels ?sources (s : Session.session) (uri_patterns : string list) :
       string =
     Client.Client.get_json ~session:s "com.atproto.label.queryLabels"
