@@ -60,7 +60,7 @@ v}
    notified  "Second post", now at rev 3lbcq3p7ad22b
 v}
 
-It runs with the unit tests, so it keeps working. What it cannot show
+The unit tests run it and compare its output with the above. What it cannot show
 is how a real host behaves; the tour does that.
 
 {1:tour Run the tour}

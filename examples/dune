@@ -1,4 +1,22 @@
 (executable
+ (name hello)
+ (flags
+  (:standard -w +33 -warn-error +33))
+ (libraries atproto)
+ (modules hello))
+
+; This output is shown in README.md. Keep the two the same.
+(rule
+ (with-stdout-to
+  hello.output
+  (run %{exe:hello.exe})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff hello.expected hello.output)))
+
+(executable
  (name offline)
  (flags
   (:standard -w +33 -warn-error +33))
@@ -97,10 +115,16 @@
  (libraries atproto mirage-crypto-ec mirage-crypto-rng.unix uri yojson)
  (modules spaces_client))
 
+; This output is shown in doc/spaces.mld. Keep the two the same.
+(rule
+ (with-stdout-to
+  spaces_client.output
+  (run %{exe:spaces_client.exe})))
+
 (rule
  (alias runtest)
  (action
-  (run %{exe:spaces_client.exe})))
+  (diff spaces_client.expected spaces_client.output)))
 
 (executable
  (name did_document)

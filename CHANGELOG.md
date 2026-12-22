@@ -17,6 +17,8 @@ substitute for `git log`.
 
 ### Added
 
+- `examples/hello.ml`: build a post record and its CID offline. The
+  README quick start now begins with it.
 - `examples/spaces_client.ml` is now a runnable offline walkthrough of
   the Spaces client: scope, MAC-verified read, a refused forgery, key
   rotation, and sync from a notification.
