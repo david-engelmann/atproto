@@ -98,6 +98,7 @@ module Feed = struct
     facets : Facet.facet list option;
     embed : Embed.embed option;
     tags : string list option;
+    topic : string option;
     self_labels : string list option;
     reply : Notification.reply option;
     created_at : string;
@@ -256,6 +257,16 @@ module Feed = struct
     try Some (json |> member "tags" |> to_list |> List.map to_string)
     with Type_error _ -> None
 
+  (** The author-selected topic of an [app.bsky.feed.post] record
+      ([topic.value]). *)
+  let extract_topic_option json : string option =
+    match Yojson.Safe.Util.member "topic" json with
+    | `Assoc _ as t -> (
+        match Yojson.Safe.Util.member "value" t with
+        | `String s -> Some s
+        | _ -> None)
+    | _ -> None
+
   let extract_self_labels_option json : string list option =
     Label.Label.parse_self_labels (Yojson.Safe.Util.member "labels" json)
 
@@ -303,6 +314,7 @@ module Feed = struct
       facets;
       embed;
       tags;
+      topic = extract_topic_option json;
       self_labels;
       reply;
       created_at;
@@ -811,6 +823,7 @@ module Feed = struct
     text : string option;
     embed : Embed.embed option;
     tags : string list option;
+    topic : string option;
     indexed_at : string;
     reply_count : int option;
     repost_count : int option;
@@ -840,6 +853,16 @@ module Feed = struct
     posts : post_view list;
     detected_query_languages : string list;
   }
+
+  (* app.bsky.feed.searchTopics#topicView. [post_count_window] counts posts
+     within the server's recent window. *)
+  type topic_view = {
+    value : string;
+    post_count : int;
+    post_count_window : int;
+  }
+
+  type search_topics = { topics : topic_view list }
 
   type quotes = {
     uri : string;
@@ -1004,6 +1027,7 @@ module Feed = struct
         | Some e -> Some e
         | None -> Embed.parse_embed_option record);
       tags = extract_tags_option record;
+      topic = extract_topic_option record;
       indexed_at =
         (match json |> member "indexedAt" with `String s -> s | _ -> "");
       reply_count =
@@ -1059,6 +1083,25 @@ module Feed = struct
           (match Yojson.Safe.Util.member "detectedQueryLanguages" json with
           | `List xs -> xs
           | _ -> []);
+    }
+
+  let parse_topic_view json : topic_view =
+    let int field =
+      match Yojson.Safe.Util.member field json with `Int n -> n | _ -> 0
+    in
+    {
+      value = string_or_empty json "value";
+      post_count = int "postCount";
+      post_count_window = int "postCountWindow";
+    }
+
+  (** Parse [app.bsky.feed.searchTopics] output. *)
+  let parse_search_topics json : search_topics =
+    {
+      topics =
+        (match Yojson.Safe.Util.member "topics" json with
+        | `List xs -> List.map parse_topic_view xs
+        | _ -> []);
     }
 
   let parse_quotes json : quotes =
@@ -1156,6 +1199,7 @@ module Feed = struct
   (** Query-string pairs for [app.bsky.feed.searchPostsV2]. Currently sent
       fields only: optional [query] / [sort] / repeated [authors] /
       [mentions] / [domains] / [urls] / [embeddedAtUris] / [hashtags] /
+      [topics] /
       [excludeAuthors] / [excludeMentions] / [excludeDomains] /
       [excludeUrls] / [excludeEmbeddedAtUris] / [excludeHashtags] /
       [since] / [until] / [allTime] / repeated [languages] /
@@ -1164,12 +1208,13 @@ module Feed = struct
       [queryLanguage] / [limit] / [cursor]. *)
   let search_posts_v2_body ?query ?sort ?(authors = []) ?(mentions = [])
       ?(domains = []) ?(urls = []) ?(embedded_at_uris = []) ?(hashtags = [])
-      ?(exclude_authors = []) ?(exclude_mentions = []) ?(exclude_domains = [])
-      ?(exclude_urls = []) ?(exclude_embedded_at_uris = [])
-      ?(exclude_hashtags = []) ?since ?until ?all_time ?(languages = [])
-      ?(exclude_languages = []) ?has_media ?has_video ?reply_parent_uri
-      ?thread_root_uri ?exclude_replies ?replies_only ?following ?query_language
-      ?limit ?cursor () : (string * string) list =
+      ?(topics = []) ?(exclude_authors = []) ?(exclude_mentions = [])
+      ?(exclude_domains = []) ?(exclude_urls = [])
+      ?(exclude_embedded_at_uris = []) ?(exclude_hashtags = []) ?since ?until
+      ?all_time ?(languages = []) ?(exclude_languages = []) ?has_media
+      ?has_video ?reply_parent_uri ?thread_root_uri ?exclude_replies
+      ?replies_only ?following ?query_language ?limit ?cursor () :
+      (string * string) list =
     Client.Client.opt_pair "query" query
     @ Client.Client.opt_pair "sort" sort
     @ Client.Client.repeat_param "authors" authors
@@ -1178,6 +1223,7 @@ module Feed = struct
     @ Client.Client.repeat_param "urls" urls
     @ Client.Client.repeat_param "embeddedAtUris" embedded_at_uris
     @ Client.Client.repeat_param "hashtags" hashtags
+    @ Client.Client.repeat_param "topics" topics
     @ Client.Client.repeat_param "excludeAuthors" exclude_authors
     @ Client.Client.repeat_param "excludeMentions" exclude_mentions
     @ Client.Client.repeat_param "excludeDomains" exclude_domains
@@ -1200,6 +1246,11 @@ module Feed = struct
     @ Client.Client.opt_pair "queryLanguage" query_language
     @ Client.Client.opt_int "limit" limit
     @ Client.Client.opt_pair "cursor" cursor
+
+  (** Query-string pairs for [app.bsky.feed.searchTopics]: optional [q]
+      (prefix) / [limit]. *)
+  let search_topics_body ?q ?limit () : (string * string) list =
+    Client.Client.opt_pair "q" q @ Client.Client.opt_int "limit" limit
 
   (** Query-string pairs for [app.bsky.feed.getQuotes]. Currently sent
       fields only: required [uri], optional [cid] / [limit] / [cursor] /
@@ -1306,8 +1357,8 @@ module Feed = struct
       against public AppView. *)
   let search_posts_v2 ?session ?host ?query ?sort ?(authors = [])
       ?(mentions = []) ?(domains = []) ?(urls = []) ?(embedded_at_uris = [])
-      ?(hashtags = []) ?(exclude_authors = []) ?(exclude_mentions = [])
-      ?(exclude_domains = []) ?(exclude_urls = [])
+      ?(hashtags = []) ?(topics = []) ?(exclude_authors = [])
+      ?(exclude_mentions = []) ?(exclude_domains = []) ?(exclude_urls = [])
       ?(exclude_embedded_at_uris = []) ?(exclude_hashtags = []) ?since ?until
       ?all_time ?(languages = []) ?(exclude_languages = []) ?has_media
       ?has_video ?reply_parent_uri ?thread_root_uri ?exclude_replies
@@ -1315,13 +1366,21 @@ module Feed = struct
       search_posts_v2 =
     Client.Client.get_json ?session ?host "app.bsky.feed.searchPostsV2"
       (search_posts_v2_body ?query ?sort ~authors ~mentions ~domains ~urls
-         ~embedded_at_uris ~hashtags ~exclude_authors ~exclude_mentions
+         ~embedded_at_uris ~hashtags ~topics ~exclude_authors ~exclude_mentions
          ~exclude_domains ~exclude_urls ~exclude_embedded_at_uris
          ~exclude_hashtags ?since ?until ?all_time ~languages ~exclude_languages
          ?has_media ?has_video ?reply_parent_uri ?thread_root_uri
          ?exclude_replies ?replies_only ?following ?query_language ?limit
          ?cursor ())
     |> parse_search_posts_v2
+
+  (** Topic suggestions for a prefix via [app.bsky.feed.searchTopics], for
+      auto-completing [Records.post ?topic]. Omit [q] for active topics.
+      Works without a session against public AppView. *)
+  let search_topics ?session ?host ?q ?limit () : search_topics =
+    Client.Client.get_json ?session ?host "app.bsky.feed.searchTopics"
+      (search_topics_body ?q ?limit ())
+    |> parse_search_topics
 
   (** Quotes of [uri] via [app.bsky.feed.getQuotes]. Works without a
       session against public AppView. [sort] is [quotes_sort_latest]

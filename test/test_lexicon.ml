@@ -310,6 +310,21 @@ let test_union_codegen_and_official_bundle _ =
                  p.resource = "repo"
                  && List.mem "app.bsky.graph.referencelistoptout" p.collection)
                full_set.permissions);
+          List.iter
+            (fun nsid ->
+              let set =
+                Lexicon.parse_permission_set
+                  (Yojson.Safe.from_string
+                     (List.assoc nsid Lexicon.official_lexicons))
+              in
+              OUnit2.assert_bool
+                (nsid ^ " grants searchTopics")
+                (List.exists
+                   (fun (p : Lexicon.permission) ->
+                     p.resource = "rpc"
+                     && List.mem "app.bsky.feed.searchTopics" p.lxm)
+                   set.permissions))
+            [ "app.bsky.authFullApp"; "app.bsky.authViewAll" ];
           let graph_defs =
             List.find
               (fun (d : Lexicon.document) -> d.id = "app.bsky.graph.defs")

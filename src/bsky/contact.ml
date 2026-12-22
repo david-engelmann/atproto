@@ -239,13 +239,18 @@ module Contact = struct
       (Yojson.Safe.to_string (verify_phone_body ~phone ~code))
     |> fun json -> Client.string_member json "token"
 
-  (** Contact-import notification via [app.bsky.contact.sendNotification]. *)
+  (** Contact-import notification via [app.bsky.contact.sendNotification],
+      a system endpoint that needs internal service authentication.
+      @deprecated
+        Upstream moved it to [internal.bsky.contact.sendNotification],
+        which is not a public API. *)
   let send_notification (s : Session.session) ~from ~to_ () : unit =
     ignore
       (Client.post_json ~session:s "app.bsky.contact.sendNotification"
          (Yojson.Safe.to_string (send_notification_body ~from ~to_)))
 
-  (** [send_notification] on the AppView host with a service-auth JWT. *)
+  (** [send_notification] on the AppView host with a service-auth JWT.
+      @deprecated See [send_notification]. *)
   let send_notification_service ~bearer ?host ~from ~to_ () : unit =
     ignore
       (Client.post_json ~bearer ~host:(appview_host ?host ())

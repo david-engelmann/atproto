@@ -3,7 +3,7 @@ open OUnit2
 (* Drift gate for official lexicon NSIDs. The canonical lexicons live in two
    repositories: bluesky-social/atproto (com.atproto, tools.ozone), pinned at
    ba4721bc41, and bluesky-social/bsky (app.bsky, chat.bsky, network.bsky),
-   pinned at fa940b21fa. Re-run scripts/gen-official-nsids.py against newer
+   pinned at c9ff1a861d. Re-run scripts/gen-official-nsids.py against newer
    SHAs to refresh lexicons/official-nsids.json; this test then fails until
    each new NSID has a client helper, record builder, bundled permission-set,
    or an explicit skip with a one-line reason. Hosted-only *servers* are not a
@@ -14,7 +14,7 @@ open OUnit2
    Not part of @runtest or opam with-test. *)
 
 let expected_pin = "ba4721bc410c3c3c9aba906497a3b24ba4f135d6"
-let expected_bsky_pin = "fa940b21fa0d793c2961ef7574e56bf159a16282"
+let expected_bsky_pin = "c9ff1a861d434533fc049c7df13d66716aed3d9c"
 
 let covered_types =
   [ "query"; "procedure"; "subscription"; "record"; "permission-set" ]

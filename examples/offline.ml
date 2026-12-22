@@ -1043,20 +1043,7 @@ let () =
   in
   assert (List.length thread_v2.thread = 1);
   let draft_body =
-    Draft.draft_json
-      ~posts:
-        [
-          {
-            text = "draft";
-            labels = None;
-            embed_images = [];
-            embed_gallery = None;
-            embed_videos = [];
-            embed_externals = [];
-            embed_records = [];
-          };
-        ]
-      ()
+    Draft.draft_json ~posts:[ Draft.make_draft_post ~text:"draft" () ] ()
   in
   assert (
     match Yojson.Safe.Util.member "posts" draft_body with
@@ -1992,6 +1979,7 @@ let () =
   ignore Feed.get_actor_feeds;
   ignore Feed.search_posts;
   ignore Feed.search_posts_v2;
+  ignore Feed.search_topics;
   ignore Feed.get_quotes;
   ignore Feed.get_actor_likes;
   assert (Notification.list_notifications_body () = []);
