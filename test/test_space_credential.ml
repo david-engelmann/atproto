@@ -221,6 +221,55 @@ let test_token_checks _ =
   assert_equal ~printer:string_of_int 32 (String.length (jti (mint ())));
   assert_bool "fresh jti" (jti (mint ()) <> jti (mint ()))
 
+(* What upstream leaves to jose for a client attestation. *)
+let test_attestation_checks _ =
+  let client_id = "https://app.example.com/client-metadata.json" in
+  let verify ?(header = []) ?(iat = `Int 1_800_000_000)
+      ?(exp = `Int 1_800_000_060) ?(claims = []) () =
+    let header =
+      `Assoc
+        ([
+           ("alg", `String "ES256");
+           ("typ", `String Space_credential.attestation_typ);
+           ("kid", `String "k1");
+         ]
+        @ header)
+    in
+    let payload =
+      `Assoc
+        ([
+           ("iss", `String client_id);
+           ("sub", `String client_id);
+           ("aud", `String "did:example:space#atproto_pds");
+           ("iat", iat);
+           ("exp", exp);
+           ("jti", `String "j");
+         ]
+        @ claims)
+    in
+    Space_credential.verify ~kind:`Client_attestation ~keys:[ issuer_key ] ~now
+      (forge ~header ~payload issuer_priv)
+  in
+  let refuses msg f =
+    assert_raises (Space_credential.Invalid msg) (fun () -> f ())
+  in
+  ignore (verify ());
+  ignore (verify ~claims:[ ("nbf", `Int 1_800_000_000) ] ());
+  refuses "client attestation is not valid yet"
+    (verify ~claims:[ ("nbf", `Int 1_800_000_001) ]);
+  refuses "client attestation \"nbf\" must be a number"
+    (verify ~claims:[ ("nbf", `String "x") ]);
+  refuses "client attestation \"iat\" must be a number"
+    (verify ~iat:(`String "x"));
+  refuses "token expired" (verify ~exp:(`Int 1_800_000_000));
+  refuses "client attestation uses an unsupported extension"
+    (verify ~header:[ ("crit", `List [ `String "b64" ]) ]);
+  (* One reader would keep the first value, another the last. *)
+  refuses "token payload has the same name twice"
+    (verify ~claims:[ ("sub", `String "https://other.example.com") ]);
+  refuses "token header has the same name twice"
+    (verify ~header:[ ("alg", `String "none") ])
+
 (* packages/space/src/http-signature.test.ts *)
 let test_sign_headers _ =
   let key = Space_credential.generate_key () in
@@ -287,6 +336,7 @@ let suite =
          "test_credential" >:: test_credential;
          "test_attestation" >:: test_attestation;
          "test_token_checks" >:: test_token_checks;
+         "test_attestation_checks" >:: test_attestation_checks;
          "test_sign_headers" >:: test_sign_headers;
        ]
 

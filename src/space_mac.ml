@@ -213,7 +213,14 @@ end = struct
       with Failure msg -> kem_fail ("invalid KEM key: " ^ msg)
     in
     match Did_key.p256_pub k with
-    | Some pub -> Mirage_crypto_ec.P256.Dsa.pub_to_octets ~compress:false pub
+    | Some pub ->
+        (* One spelling per key: compressed, as {!Did_key.of_p256_octets}. *)
+        let compressed =
+          Mirage_crypto_ec.P256.Dsa.pub_to_octets ~compress:true pub
+        in
+        if Did_key.to_string (Did_key.of_p256_octets compressed) <> did then
+          kem_fail "invalid KEM key";
+        Mirage_crypto_ec.P256.Dsa.pub_to_octets ~compress:false pub
     | None ->
         if k.curve = Did_key.P256 then kem_fail "invalid KEM key"
         else kem_fail "KEM key must be a P-256 did:key"

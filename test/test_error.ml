@@ -162,6 +162,7 @@ let rec reap pid =
 (* One-shot HTTP/1.1 server in a child process: answers each connection
    with the next canned [status, content-type, body]. *)
 let with_http_server responses f =
+  Public_live.skip_unless_local_server ();
   let sock = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
   Unix.setsockopt sock Unix.SO_REUSEADDR true;
   Unix.bind sock (Unix.ADDR_INET (Unix.inet_addr_loopback, 0));

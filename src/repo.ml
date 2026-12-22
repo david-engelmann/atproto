@@ -219,8 +219,11 @@ module Repo = struct
   let record_json_of_string (record : string) : Yojson.Safe.t =
     try Yojson.Safe.from_string record with _ -> `String record
 
-  (** JSON body for [com.atproto.repo.createRecord]. [record] is Yojson. *)
-  let create_record_body ~repo ~collection ?rkey ?(validate = true) ?swap_commit
+  (** JSON body for [com.atproto.repo.createRecord]. [record] is Yojson.
+      Without [validate] the server checks records whose lexicon it knows
+      and accepts the others; [true] refuses a lexicon it doesn't know, and
+      [false] checks nothing. The same goes for every write below. *)
+  let create_record_body ~repo ~collection ?rkey ?validate ?swap_commit
       (record : Yojson.Safe.t) : Yojson.Safe.t =
     let fields =
       [
@@ -228,7 +231,7 @@ module Repo = struct
         Some ("collection", `String collection);
         Some ("record", record);
         Option.map (fun rkey -> ("rkey", `String rkey)) rkey;
-        Some ("validate", `Bool validate);
+        Option.map (fun validate -> ("validate", `Bool validate)) validate;
         Option.map
           (fun swap_commit -> ("swapCommit", `String swap_commit))
           swap_commit;
@@ -237,7 +240,7 @@ module Repo = struct
     `Assoc (List.filter_map Fun.id fields)
 
   (** JSON body for [com.atproto.repo.putRecord]. [record] is Yojson. *)
-  let put_record_body ~repo ~collection ?rkey ?(validate = true) ?swap_record
+  let put_record_body ~repo ~collection ?rkey ?validate ?swap_record
       ?swap_commit (record : Yojson.Safe.t) : Yojson.Safe.t =
     let fields =
       [
@@ -245,7 +248,7 @@ module Repo = struct
         Some ("collection", `String collection);
         Some ("record", record);
         Option.map (fun rkey -> ("rkey", `String rkey)) rkey;
-        Some ("validate", `Bool validate);
+        Option.map (fun validate -> ("validate", `Bool validate)) validate;
         Option.map
           (fun swap_record -> ("swapRecord", `String swap_record))
           swap_record;
@@ -269,32 +272,32 @@ module Repo = struct
       object string; optional [rkey] and [swap_commit] map to the lexicon
       inputs. Shares [create_record_body] with [create_record_json]. *)
   let create_record (s : Session.session) (repo : string) (collection : string)
-      ?rkey ?(validate = true) ?swap_commit (record : string) : string =
+      ?rkey ?validate ?swap_commit (record : string) : string =
     post_repo_write s
       (create_repo_endpoint "createRecord")
-      (create_record_body ~repo ~collection ?rkey ~validate ?swap_commit
+      (create_record_body ~repo ~collection ?rkey ?validate ?swap_commit
          (record_json_of_string record))
 
   (** Create a record via [com.atproto.repo.createRecord] from Yojson.
       Same optional labels as [create_record]. Returns the parsed write
       result ([uri] / [cid] / optional [commit]) via [parse_write_result]. *)
   let create_record_json (s : Session.session) (repo : string)
-      (collection : string) ?rkey ?(validate = true) ?swap_commit
+      (collection : string) ?rkey ?validate ?swap_commit
       (record : Yojson.Safe.t) : write_result =
     post_repo_write s
       (create_repo_endpoint "createRecord")
-      (create_record_body ~repo ~collection ?rkey ~validate ?swap_commit record)
+      (create_record_body ~repo ~collection ?rkey ?validate ?swap_commit record)
     |> Yojson.Safe.from_string |> parse_write_result
 
   (** Put a record via [com.atproto.repo.putRecord]. [record] is a JSON
       object string; optional [rkey], [swap_record], and [swap_commit] map
       to the lexicon inputs. Shares [put_record_body] with [put_record_json]. *)
   let put_record (s : Session.session) (repo : string) (collection : string)
-      ?rkey ?(validate = true) ?swap_record ?swap_commit (record : string) :
+      ?rkey ?validate ?swap_record ?swap_commit (record : string) :
       string =
     post_repo_write s
       (create_repo_endpoint "putRecord")
-      (put_record_body ~repo ~collection ?rkey ~validate ?swap_record
+      (put_record_body ~repo ~collection ?rkey ?validate ?swap_record
          ?swap_commit
          (record_json_of_string record))
 
@@ -302,11 +305,11 @@ module Repo = struct
       optional labels as [put_record]. Returns the parsed write result
       ([uri] / [cid] / optional [commit]) via [parse_write_result]. *)
   let put_record_json (s : Session.session) (repo : string)
-      (collection : string) ?rkey ?(validate = true) ?swap_record ?swap_commit
+      (collection : string) ?rkey ?validate ?swap_record ?swap_commit
       (record : Yojson.Safe.t) : write_result =
     post_repo_write s
       (create_repo_endpoint "putRecord")
-      (put_record_body ~repo ~collection ?rkey ~validate ?swap_record
+      (put_record_body ~repo ~collection ?rkey ?validate ?swap_record
          ?swap_commit record)
     |> Yojson.Safe.from_string |> parse_write_result
 
@@ -376,14 +379,16 @@ module Repo = struct
           ]
 
   (** JSON body for [com.atproto.repo.applyWrites]. *)
-  let apply_writes_body ~repo ~writes ?(validate = true) ?swap_commit () :
+  let apply_writes_body ~repo ~writes ?validate ?swap_commit () :
       Yojson.Safe.t =
     let fields =
       [
         ("repo", `String repo);
-        ("validate", `Bool validate);
         ("writes", `List (List.map write_op_to_json writes));
       ]
+      @ (match validate with
+        | Some validate -> [ ("validate", `Bool validate) ]
+        | None -> [])
       @
       match swap_commit with
       | Some cid -> [ ("swapCommit", `String cid) ]

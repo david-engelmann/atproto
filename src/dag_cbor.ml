@@ -193,7 +193,9 @@ module Dag_cbor = struct
     | 3 ->
         let len, i = read_len addl (off + 1) in
         if len < 0 || len > String.length s - i then fail "truncated text";
-        (Text (String.sub s i len), i + len)
+        let text = String.sub s i len in
+        if not (String.is_valid_utf_8 text) then fail "text is not valid UTF-8";
+        (Text text, i + len)
     | 4 ->
         let count, i = read_len addl (off + 1) in
         let rec take n i acc =
@@ -227,20 +229,16 @@ module Dag_cbor = struct
         in
         unique (List.sort String.compare (List.map fst fields));
         (Map fields, i)
-    | 6 ->
+    | 6 -> (
         let tag, i = read_len addl (off + 1) in
-        let inner, i = decode_from s i in
-        if tag = 42 then
-          match inner with
-          | Bytes raw ->
-              if String.length raw < 2 || raw.[0] <> '\x00' then
-                fail "CID tag 42 must be identity-multibase bytes";
-              let cid =
-                Cid.of_bytes (String.sub raw 1 (String.length raw - 1))
-              in
-              (Cid cid, i)
-          | _ -> fail "CID tag 42 payload must be bytes"
-        else (Tag (tag, inner), i)
+        if tag <> 42 then
+          fail (Printf.sprintf "tag %d is not allowed in DAG-CBOR" tag);
+        match decode_from s i with
+        | Bytes raw, i ->
+            if String.length raw < 2 || raw.[0] <> '\x00' then
+              fail "CID tag 42 must be identity-multibase bytes";
+            (Cid (Cid.of_bytes (String.sub raw 1 (String.length raw - 1))), i)
+        | _ -> fail "CID tag 42 payload must be bytes")
     | 7 -> (
         match addl with
         | 20 -> (Bool false, off + 1)

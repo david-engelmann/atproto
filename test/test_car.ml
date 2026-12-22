@@ -152,6 +152,11 @@ let test_dag_cbor_strict_decode _ =
   rejects "uint above int64" "\x1b\x80\x00\x00\x00\x00\x00\x00\x00";
   rejects "duplicate key" "\xa2\x61a\x01\x61a\x02";
   rejects "indefinite map" "\xbf\x61a\x01\xff";
+  rejects "text that isn't UTF-8" "\x62\xc3\x28";
+  rejects "a key that isn't UTF-8" "\xa1\x61\xff\x01";
+  rejects "a surrogate in text" "\x63\xed\xa0\x80";
+  rejects "a tag other than 42" "\xc1\x01";
+  OUnit2.assert_equal (Dag_cbor.Text "h\xc3\xa9") (Dag_cbor.decode "\x63h\xc3\xa9");
   OUnit2.assert_equal (Dag_cbor.Int 24) (Dag_cbor.decode "\x18\x18");
   OUnit2.assert_equal (Dag_cbor.Int 256) (Dag_cbor.decode "\x19\x01\x00");
   OUnit2.assert_equal (Dag_cbor.Int64 0x1_0000_0000L)

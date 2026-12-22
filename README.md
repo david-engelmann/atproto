@@ -9,7 +9,7 @@ Typed OCaml client for the [AT Protocol](https://atproto.com).
 
 Resolve identities, read and write repositories, follow the firehose, and call AppView, Ozone, and hosted Bluesky services (chat, video, Jetstream). XRPC, CID/CAR/MST, lexicons, and OAuth/DPoP are in the library.
 
-Install with `opam update && opam install atproto`. The current release is **2.2.0**. If opam still offers an older version, pin the tag: `opam pin add atproto git+https://github.com/david-engelmann/atproto.git#2.2.0`. See [CHANGELOG.md](CHANGELOG.md).
+Install with `opam update && opam install atproto`. The current release is **2.2.1**. If opam still offers an older version, pin the tag: `opam pin add atproto git+https://github.com/david-engelmann/atproto.git#2.2.1`. See [CHANGELOG.md](CHANGELOG.md).
 
 This is a **client**. It does not host a PDS, chat service, video transcoder, Tap, SMS gateway, or push backend. See [Client only](#client-only).
 

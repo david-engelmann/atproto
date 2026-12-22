@@ -267,6 +267,15 @@ end = struct
     done;
     Token (String.sub c.s start (c.i - start))
 
+  (* Padding may be missing (RFC 9651 §4.2.7), but it only goes at the end,
+     and never takes more than two characters. *)
+  let is_padded_right b64 =
+    match String.index_opt b64 '=' with
+    | None -> true
+    | Some i ->
+        let pad = String.length b64 - i in
+        pad <= 2 && String.sub b64 i pad = String.make pad '='
+
   let parse_bytes c =
     advance c;
     let start = c.i in
@@ -276,6 +285,7 @@ end = struct
     if peek c <> Some ':' then perr "unterminated byte sequence";
     let b64 = String.sub c.s start (c.i - start) in
     advance c;
+    if not (is_padded_right b64) then perr "invalid base64 in byte sequence";
     match Base64url.Base64url.decode_std b64 with
     | raw -> Bytes (if c.verbatim then b64 else raw)
     | exception _ -> perr "invalid base64 in byte sequence"

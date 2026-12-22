@@ -1542,12 +1542,25 @@ module Oauth = struct
       (fun (k, v) -> if String.lowercase_ascii k = lower then Some v else None)
       headers
 
-  let use_dpop_nonce status body =
-    status = 400
-    &&
-    match Error.Error.of_body body with
-    | Some e -> e.Error.Error.error = "use_dpop_nonce"
-    | None -> false
+  (* An authorization server answers 400 (RFC 9449 §8). A resource server,
+     such as a PDS, answers 401 and names the error in [WWW-Authenticate]
+     (§9). *)
+  let use_dpop_nonce (resp : http_response) =
+    (resp.status = 400 || resp.status = 401)
+    && ((match Error.Error.of_body resp.body with
+        | Some e -> e.Error.Error.error = "use_dpop_nonce"
+        | None -> false)
+       ||
+       match header_value resp.headers "WWW-Authenticate" with
+       | Some challenge ->
+           let param = {|error="use_dpop_nonce"|} in
+           let n = String.length param in
+           let rec find i =
+             i + n <= String.length challenge
+             && (String.sub challenge i n = param || find (i + 1))
+           in
+           find 0
+       | None -> false)
 
   let missing_dpop_nonce () =
     failwith "Oauth: use_dpop_nonce response is missing a DPoP-Nonce header"
@@ -1565,7 +1578,7 @@ module Oauth = struct
       in
       let resp = http ~url ~headers ~body in
       let next_nonce = header_value resp.headers "DPoP-Nonce" in
-      if use_dpop_nonce resp.status resp.body && tries > 0 then
+      if use_dpop_nonce resp && tries > 0 then
         match next_nonce with
         | Some n -> attempt (Some n) (tries - 1)
         | None -> missing_dpop_nonce ()
@@ -1845,7 +1858,7 @@ module Oauth = struct
       in
       let resp = http ~url ~method_:htm ~headers ~body in
       let next_nonce = header_value resp.headers "DPoP-Nonce" in
-      if use_dpop_nonce resp.status resp.body && tries > 0 then
+      if use_dpop_nonce resp && tries > 0 then
         match next_nonce with
         | Some n -> attempt (Some n) (tries - 1)
         | None -> missing_dpop_nonce ()

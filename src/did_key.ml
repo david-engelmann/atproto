@@ -27,7 +27,7 @@ module Did_key = struct
   let of_string (s : string) : t =
     if not (is_did_key s) then failwith "Did_key.of_string: not a did:key";
     let rest = String.sub s 8 (String.length s - 8) in
-    if String.length rest < 2 || (rest.[0] <> 'z' && rest.[0] <> 'Z') then
+    if String.length rest < 2 || rest.[0] <> 'z' then
       failwith "Did_key.of_string: expected multibase base58btc (z...)";
     let raw = Base58.decode (String.sub rest 1 (String.length rest - 1)) in
     let code, i = Varint.decode raw in
