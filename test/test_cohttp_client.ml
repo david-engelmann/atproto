@@ -20,6 +20,11 @@ let test_cohttp_client_get_optional _ =
   with exn ->
     Public_live.skip_on_host_error "optional HTTP smoke test skipped: " exn
 
+(* Lwt handles SIGCHLD, which can interrupt this wait (seen on macOS). *)
+let rec reap pid =
+  try ignore (Unix.waitpid [] pid)
+  with Unix.Unix_error (Unix.EINTR, _, _) -> reap pid
+
 (* A local server in a child process. Answers one request per element of
    [answers], each a function of the request text. *)
 let with_server answers f =
@@ -57,7 +62,7 @@ let with_server answers f =
       Fun.protect
         ~finally:(fun () ->
           (try Unix.kill pid Sys.sigkill with Unix.Unix_error _ -> ());
-          ignore (Unix.waitpid [] pid))
+          reap pid)
         (fun () -> f base)
 
 let redirect_to url _ = (302, "Location: " ^ url ^ "\r\n", "Redirecting")

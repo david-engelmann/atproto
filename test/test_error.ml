@@ -112,8 +112,6 @@ let test_to_json_roundtrip _ =
        (Yojson.Safe.to_string
           (Error.to_json { Error.error = "NotFound"; message = "" })))
 
-(* One-shot HTTP/1.1 server in a child process: answers each connection
-   with the next canned [status, content-type, body]. *)
 (* Reads the whole request. Closing a socket with unread bytes resets the
    connection, and the client may then lose the response. *)
 let read_request c =
@@ -131,11 +129,23 @@ let read_request c =
            | _ -> None)
     |> Option.value ~default:0
   in
+  (* Cohttp sends POST bodies this way. *)
+  let is_chunked head =
+    String.split_on_char '\n' (String.lowercase_ascii head)
+    |> List.exists (fun line ->
+           match String.split_on_char ':' line with
+           | [ "transfer-encoding"; v ] -> String.trim v = "chunked"
+           | _ -> false)
+  in
   let rec go got =
     let complete =
       match find_end got 0 with
       | Some body ->
-          String.length got - body >= content_length (String.sub got 0 body)
+          let head = String.sub got 0 body in
+          if is_chunked head then
+            String.length got > body
+            && String.ends_with ~suffix:"0\r\n\r\n" got
+          else String.length got - body >= content_length head
       | None -> false
     in
     if not complete then
@@ -145,6 +155,13 @@ let read_request c =
   in
   go ""
 
+(* Lwt handles SIGCHLD, which can interrupt this wait (seen on macOS). *)
+let rec reap pid =
+  try ignore (Unix.waitpid [] pid)
+  with Unix.Unix_error (Unix.EINTR, _, _) -> reap pid
+
+(* One-shot HTTP/1.1 server in a child process: answers each connection
+   with the next canned [status, content-type, body]. *)
 let with_http_server responses f =
   let sock = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
   Unix.setsockopt sock Unix.SO_REUSEADDR true;
@@ -180,7 +197,7 @@ let with_http_server responses f =
       Fun.protect
         ~finally:(fun () ->
           (try Unix.kill pid Sys.sigkill with Unix.Unix_error _ -> ());
-          ignore (Unix.waitpid [] pid))
+          reap pid)
         (fun () -> f (Printf.sprintf "http://127.0.0.1:%d/xrpc/" port))
 
 (* The Client helpers every typed wrapper uses: HTTP errors raise
