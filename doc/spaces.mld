@@ -9,9 +9,10 @@ merged in
 The client is {e experimental}: it follows upstream, and its API may
 change when upstream changes.
 
-This package is a client. It does not run a PDS or a space host. To
-try spaces you need a PDS that hosts them; the
-{{!section-tour}tour} below starts the official one on your machine.
+This package is a client. It does not run a PDS or a space host. There
+are two ways to try it: an {{!section-offline}offline walkthrough} with
+canned replies, and a {{!section-tour}tour} against the official PDS,
+started on your machine.
 
 {1:words Words used here}
 
@@ -37,6 +38,30 @@ try spaces you need a PDS that hosts them; the
 {- {b MAC.} A code each author's PDS computes over a commit for one
    reader. The client checks it with the author's [#atproto_kem] key, so
    a reader knows the records came from the author's repo.}}
+
+{1:offline Try it offline}
+
+[examples/spaces_client.ml] needs no server, account, or API key. The
+replies come from inside the program; the keys, signatures, and MACs
+are real, so the client's checks are too. From a clone of the
+repository:
+
+{v
+dune exec -- examples/spaces_client.exe
+v}
+
+{v
+1. scope     atproto space:com.example.forum?authority=did:plc:alice22222222222222222222&skey=general&action=read
+2. open      space credential held, notifications registered
+3. read      "Welcome to the forum" (MAC and CID verified)
+4. tampered  refused with Verification_error
+5. new key   "Welcome to the forum" after 2 requests
+6. copy      1 record(s) at rev 3lbcq3p7ad22a
+   notified  "Second post", now at rev 3lbcq3p7ad22b
+v}
+
+It runs with the unit tests, so it keeps working. What it cannot show
+is how a real host behaves; the tour does that.
 
 {1:tour Run the tour}
 
@@ -258,6 +283,27 @@ calls: [confirmRegistration] (parse it with
 (parse it with [parse_notify_space_update]). This package gives you the
 parsers and bodies; the HTTP server is yours.
 
+A notification is a hint, not data. Check that its token is the one you
+registered for that space, then pull from the head you hold:
+
+{[
+let on_notify ~registered ~head ~lookup reader body =
+  let n = Space_xrpc.parse_notify_space_update body in
+  if registered n.notify_space <> Some n.notify_token then None
+  else
+    match n.update with
+    | Writer (Repo_write w) ->
+        Some (Space_xrpc.pull_repo reader ~repo:w.repo ~head ~lookup ())
+    | Writer (Repo_removed _) | Space_deleted -> None (* drop your copy *)
+    | Registration_expired _ -> (* register again *)
+        ignore (Space_xrpc.authorize ~renew:true reader);
+        None
+    | Unknown_update _ -> None
+]}
+
+Notifications can be lost. Now and then, list {!Atproto.Space_xrpc.Space_xrpc.writers}
+from the last [spaceRev] you saw as well.
+
 {2 Managed spaces}
 
 A managed space asks its managing app whether a user may read or
@@ -289,7 +335,10 @@ DASL STAR archives written with [Space_sync.write_space_meta] and
 {- Wire formats are checked against values from the upstream tests
    in #6031 (space refs, [space:] scopes, commits, MACs, HTTP
    signatures, LtHash) and against the STAR interop fixtures.}
-{- Unit tests run offline against an in-process fake space host.}
+{- Unit tests run offline against an in-process fake space host:
+   refused MACs, the retry with a re-resolved [#atproto_kem] key,
+   credential renewal, sync from a notification, and the fallback to a
+   full copy.}
 {- [test/test_space_live.ml] runs against the official TypeScript PDS
    as space host, across two PDSes: credentials, MAC-verified reads,
    incremental sync, writer sets, blobs, personal and member spaces, and

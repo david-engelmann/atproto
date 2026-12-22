@@ -15,6 +15,12 @@ substitute for `git log`.
 
 ## [Unreleased]
 
+### Added
+
+- `examples/spaces_client.ml` is now a runnable offline walkthrough of
+  the Spaces client: scope, MAC-verified read, a refused forgery, key
+  rotation, and sync from a notification.
+
 ### Changed
 
 - Lexicon pin: bluesky-social/bsky `cfaf2d9b` → `fa940b21` (429 NSIDs).

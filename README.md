@@ -214,5 +214,5 @@ Examples under `examples/`. `dune build` typechecks them. None of them start a h
 | [`examples/repo_sync_indexer.ml`](examples/repo_sync_indexer.ml) | Indexer / backfill via `Repo_sync` (not a Tap host) |
 | [`examples/jetstream_archive.ml`](examples/jetstream_archive.ml) | Jetstream archive HTTP with an operator-supplied key |
 | [`examples/contacts_production.ml`](examples/contacts_production.ml) | Hosted phone / contacts / push clients (no SMS or APNs/FCM) |
-| [`examples/spaces_client.ml`](examples/spaces_client.ml) | Spaces client wiring, offline: `space:` scope, session PDS, `open_client` (no space host) |
+| [`examples/spaces_client.ml`](examples/spaces_client.ml) | Spaces client, offline with canned replies: `space:` scope, MAC-verified read, a refused forgery, key rotation, sync from a notification (no space host) |
 | [`examples/spaces_tour.ml`](examples/spaces_tour.ml) | A space end to end against the official PDS as space host (`scripts/local-spaces.sh`): members across two PDSes, MAC-verified reads, sync, access control |

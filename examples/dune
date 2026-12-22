@@ -94,7 +94,7 @@
  (name spaces_client)
  (flags
   (:standard -w +33 -warn-error +33))
- (libraries atproto yojson)
+ (libraries atproto mirage-crypto-ec mirage-crypto-rng.unix uri yojson)
  (modules spaces_client))
 
 (rule
