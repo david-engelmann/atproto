@@ -1,10 +1,22 @@
-# Fail when the official lexicons (bluesky-social/atproto and
-# bluesky-social/bsky lexicons/) moved past the SHAs in
-# lexicons/official-nsids.json. Does not bump the pins.
+# Track drift between the official lexicons (bluesky-social/atproto and
+# bluesky-social/bsky lexicons/) and the SHAs pinned in
+# lexicons/official-nsids.json. Never bumps the pins.
+#
+# Upstream moves most weekdays, and that says nothing about whether a
+# commit here is good. So drift does not fail this workflow: the scheduled
+# run keeps one "Lexicon pin drift" issue open while the pins are behind,
+# and closes it once they are current. On a pull request the check only
+# writes a job summary, and only runs when the pin or the check changed.
+# The job fails only if the check itself breaks. What blocks a merge is
+# @lexicon-coverage in TestSuite: every *pinned* NSID is bound or skipped.
 name: Lexicon pin drift
 
 on:
   pull_request:
+    paths:
+      - "lexicons/**"
+      - ".github/scripts/lexicon-drift.sh"
+      - ".github/workflows/lexicon-pin.yml"
   schedule:
     # 13:30 UTC weekdays (9:30 AM ET)
     - cron: "30 13 * * 1-5"
@@ -16,70 +28,41 @@ permissions:
 jobs:
   lexicon-pin:
     runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      issues: write
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
 
       - name: Compare official lexicons against the pins
+        id: drift
+        run: |
+          status=0
+          .github/scripts/lexicon-drift.sh "$RUNNER_TEMP/drift.md" || status=$?
+          case "$status" in
+            0) echo "behind=false" >>"$GITHUB_OUTPUT" ;;
+            3) echo "behind=true" >>"$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
+          cat "$RUNNER_TEMP/drift.md" >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Open, update, or close the tracking issue
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BEHIND: ${{ steps.drift.outputs.behind }}
         run: |
           set -euo pipefail
-          drift=0
-
-          # The canonical lexicons live in two repos: bluesky-social/atproto
-          # (com.atproto, tools.ozone) and bluesky-social/bsky (app.bsky,
-          # chat.bsky, network.bsky). Each has its own pin in the manifest.
-          check_repo() {
-            local repo="$1" key="$2"
-            local pin head compare ahead truncated lexicon_files workdir
-            pin="$(jq -r ".${key}" lexicons/official-nsids.json)"
-            if [[ ! "$pin" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
-              echo "Invalid ${key} in lexicons/official-nsids.json: ${pin}"
-              exit 1
-            fi
-
-            head="$(gh api "repos/bluesky-social/${repo}" --jq .default_branch)"
-            compare="$(gh api "repos/bluesky-social/${repo}/compare/${pin}...${head}")"
-            ahead="$(jq -r '.ahead_by // 0' <<<"$compare")"
-            truncated="$(jq -r '.truncated // false' <<<"$compare")"
-            lexicon_files="$(
-              jq -r '
-                [.files[]? | select(.filename | startswith("lexicons/") and endswith(".json")) | .filename]
-                | unique
-                | .[]
-              ' <<<"$compare"
-            )"
-
-            if [[ "$truncated" == "true" ]]; then
-              echo "Compare API result for ${repo} is truncated; fetching trees to diff lexicons/."
-              workdir="$(mktemp -d)"
-              git init -q "$workdir"
-              git -C "$workdir" remote add origin "https://github.com/bluesky-social/${repo}.git"
-              git -C "$workdir" fetch --depth=1 origin "${pin}:refs/heads/pin"
-              git -C "$workdir" fetch --depth=1 origin "${head}:refs/heads/official"
-              lexicon_files="$(
-                git -C "$workdir" diff --name-only pin official -- 'lexicons/*.json' || true
-              )"
-            fi
-
-            echo "bluesky-social/${repo} pin: ${pin}"
-            echo "bluesky-social/${repo} ${head} is ${ahead} commit(s) ahead of the pin."
-            if [[ -z "${lexicon_files}" ]]; then
-              echo "No lexicon changes since the pin. Pin is current."
-            else
-              echo "Lexicons changed since the pin:"
-              printf '%s\n' "$lexicon_files"
-              drift=1
-            fi
-            echo
-          }
-
-          check_repo atproto sha
-          check_repo bsky bsky_sha
-
-          if [[ "$drift" -ne 0 ]]; then
-            echo "This job does not bump the pins. Run scripts/gen-official-nsids.py,"
-            echo "then update the client bindings (or an explicit coverage skip) in a follow-up."
-            exit 1
+          title="Lexicon pin drift"
+          issue="$(gh issue list --state open --author 'app/github-actions' \
+            --limit 100 --json number,title \
+            --jq "[.[] | select(.title == \"$title\")][0].number // empty")"
+          if [[ "$BEHIND" == true && -n "$issue" ]]; then
+            gh issue edit "$issue" --body-file "$RUNNER_TEMP/drift.md"
+          elif [[ "$BEHIND" == true ]]; then
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/drift.md"
+          elif [[ -n "$issue" ]]; then
+            gh issue close "$issue" --comment "The lexicon pins are current again."
           fi

@@ -62,13 +62,13 @@ branch is deleted. Docs-only diffs (`CHANGELOG` / `README` / `doc/**` /
 `.github/scripts/**`, workflow YAML, and other `.github` files wait for
 full TestSuite. Other PRs wait for TestSuite `build`, `local-pds`,
 `local-spaces`, and `lint-*`. Forks, drafts, and failing checks are never merged.
-`lexicon-pin` drift does not block merge-when-green; pin bumps are
-separate PRs.
+Upstream lexicon drift does not fail or block a PR (see
+[Lexicon coverage](#lexicon-coverage)); pin bumps are separate PRs.
 Stacked PRs that are only behind `main` get an update-branch after a
 merge. "Allow auto-merge" in repo settings is optional — the workflow
-merges on green itself. Branch protection that requires a human review
-will block the Actions token; merge those PRs manually or do not
-require a review for this automation.
+merges on green itself. Branch protection asks for a code owner's
+review, so a green Dependabot PR waits for the owner to approve and
+merge it; the workflow leaves a notice and does not fail.
 
 ## Local TestNetwork
 
@@ -166,10 +166,20 @@ are pinned in `lexicons/official-nsids.json`: atproto
 and bsky
 [`c9ff1a861d`](https://github.com/bluesky-social/bsky/commit/c9ff1a861d434533fc049c7df13d66716aed3d9c).
 `scripts/gen-official-nsids.py ATPROTO_SHA BSKY_SHA` rebuilds the
-manifest; the `lexicon-pin` workflow fails when either repo's
-lexicons move past its pin. TestSuite
-`@lexicon-coverage` (`test_lexicon_coverage`) fails if a public client
-NSID is missing a helper, record builder, bundled permission-set, or
+manifest.
+
+Upstream changes its lexicons most weeks. That does not make a commit
+here wrong, so drift is tracked instead of failing CI: on weekdays the
+`lexicon-pin` workflow runs `.github/scripts/lexicon-drift.sh` (you can
+too), keeps one "Lexicon pin drift" issue open with the changed files
+while a pin is behind, and closes it once both are current. The
+workflow fails only when the check itself breaks. A bump is one PR that
+regenerates the manifest, binds what changed, and updates the pins
+quoted in the docs.
+
+What does fail CI is TestSuite's
+`@lexicon-coverage` (`test_lexicon_coverage`): a pinned public client
+NSID without a helper, record builder, bundled permission-set, or
 an explicit one-line skip. opam `with-test` / `@runtest` run unit
 tests only; the coverage gate is CI-only.
 

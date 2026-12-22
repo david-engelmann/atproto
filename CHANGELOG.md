@@ -45,6 +45,9 @@ substitute for `git log`.
   `feed_did` on `Unspecced.atmosphere_recommended_activity`.
 - The bundled `app.bsky.authFullApp` and `app.bsky.authViewAll`
   permission sets grant `app.bsky.feed.searchTopics`, as upstream.
+- Upstream lexicon drift no longer turns CI red: the `lexicon-pin`
+  workflow tracks it in an issue. It now diffs the lexicon trees, so it
+  cannot miss changes when upstream is more than 300 files ahead.
 
 ### Deprecated
 
