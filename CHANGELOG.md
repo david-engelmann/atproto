@@ -15,14 +15,42 @@ substitute for `git log`.
 
 ## [Unreleased]
 
+### Added
+
+- Post topics: `Records.post ?topic`, `Feed.search_topics` (suggestions
+  for a prefix, `app.bsky.feed.searchTopics`), `?topics` on
+  `Feed.search_posts_v2`, and `topic` on parsed posts and drafts.
+- `Unspecced.get_atmosphere_recommendations` (articles, publications, or
+  galleries) and
+  `Unspecced.get_atmosphere_explore_publication_recommendations`.
+- `Unspecced.get_suggested_starter_packs_page` and
+  `get_onboarding_suggested_starter_packs_page`: the same starter packs
+  with the `rec_id_str` that recommendation events need.
+- `Draft.make_draft_post`: builds a draft post without a record literal.
+
 ### Changed
 
-- Lexicon pin: bluesky-social/bsky `cfaf2d9b` → `fa940b21` (429 NSIDs).
-  Upstream removed `app.bsky.unspecced.getAtmosphereTimeline` and gave
+- Lexicon pin: bluesky-social/bsky `cfaf2d9b` → `c9ff1a86` (432 NSIDs),
+  every one bound or explicitly skipped. Upstream removed
+  `app.bsky.unspecced.getAtmosphereTimeline` and gave
   `getAtmosphereApps` a `featured` category.
+- New record fields for new lexicon fields. Old responses still parse.
+  Code that builds these records with `{ ... }` literals must add the
+  field: `topic` on `Feed.post_record`, `Feed.post_view`,
+  `Repo.post_record`, and `Draft.draft_post` (or use
+  `Draft.make_draft_post`); `banner` on `Actor.short_profile` and
+  `short_profile_without_description`; `validation_errors` on
+  `Embed.embed_external_view`; `rec_id_str` on
+  `Unspecced.suggested_feeds` and `uri_skeleton`; `feed_uri` and
+  `feed_did` on `Unspecced.atmosphere_recommended_activity`.
+- The bundled `app.bsky.authFullApp` and `app.bsky.authViewAll`
+  permission sets grant `app.bsky.feed.searchTopics`, as upstream.
 
 ### Deprecated
 
+- `Contact.send_notification`, `Contact.send_notification_service`, and
+  `Chat.subscribe_mod_events`: upstream moved both endpoints to its
+  internal namespace.
 - `Unspecced.get_atmosphere_timeline` (marked `@deprecated` in its
   docs): its endpoint was removed upstream (bluesky-social/bsky#125).
   Use `get_atmosphere_timeline_v2`.

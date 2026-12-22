@@ -7,6 +7,23 @@ let create_test_session _ =
   let username, password = Auth.username_and_password_from_env in
   Session.create_session username password
 
+let test_parse_banner _ =
+  let json banner =
+    `Assoc
+      ([
+         ("did", `String "did:plc:abc123xyz0001112223333");
+         ("handle", `String "alice.test");
+         ("viewer", `Assoc []);
+       ]
+      @ banner)
+  in
+  let url = "https://cdn.example/banner.jpg" in
+  let with_banner = json [ ("banner", `String url) ] in
+  OUnit2.assert_equal (Some url) (Actor.parse_short_profile with_banner).banner;
+  OUnit2.assert_equal (Some url)
+    (Actor.parse_short_profile_without_description with_banner).banner;
+  OUnit2.assert_equal None (Actor.parse_short_profile (json [])).banner
+
 let test_actor_query_bodies _ =
   OUnit2.assert_equal
     [ ("actor", "alice.test") ]
@@ -667,6 +684,7 @@ let test_get_preferences_auth_skipped _ =
 let suite =
   "suite"
   >::: [
+         "test_parse_banner" >:: test_parse_banner;
          "test_actor_query_bodies" >:: test_actor_query_bodies;
          "test_get_profile" >:: test_get_profile;
          "test_get_profiles" >:: test_get_profiles;

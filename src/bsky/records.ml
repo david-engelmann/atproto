@@ -39,9 +39,11 @@ module Records = struct
 
   (** Build an [app.bsky.feed.post] record. [text] and [created_at] are
       required; optional [langs] / [facets] / [embed] / [reply] / [tags]
-      / [self_labels] map to the lexicon. *)
-  let post ~text ~created_at ?langs ?facets ?embed ?reply ?tags ?self_labels ()
-      : Yojson.Safe.t =
+      / [topic] / [self_labels] map to the lexicon. [topic] is the
+      author-selected topic (at most 100 graphemes);
+      [Feed.search_topics] suggests existing ones. *)
+  let post ~text ~created_at ?langs ?facets ?embed ?reply ?tags ?topic
+      ?self_labels () : Yojson.Safe.t =
     let fields =
       [
         ("$type", `String nsid_post);
@@ -70,6 +72,9 @@ module Records = struct
         | None -> [])
       @ (match tags with
         | Some xs -> [ ("tags", `List (List.map (fun s -> `String s) xs)) ]
+        | None -> [])
+      @ (match topic with
+        | Some t -> [ ("topic", `Assoc [ ("value", `String t) ]) ]
         | None -> [])
       @
       match self_labels with

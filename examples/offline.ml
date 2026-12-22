@@ -1049,6 +1049,7 @@ let () =
           {
             text = "draft";
             labels = None;
+            topic = None;
             embed_images = [];
             embed_gallery = None;
             embed_videos = [];
@@ -1992,6 +1993,7 @@ let () =
   ignore Feed.get_actor_feeds;
   ignore Feed.search_posts;
   ignore Feed.search_posts_v2;
+  ignore Feed.search_topics;
   ignore Feed.get_quotes;
   ignore Feed.get_actor_likes;
   assert (Notification.list_notifications_body () = []);
