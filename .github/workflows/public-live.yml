@@ -1,4 +1,4 @@
-# Optional public-internet live hops. Not part of default TestSuite
+# Tests against the public network, and a real account (ATP_AUTH). Not part of default TestSuite
 # or merge-when-green. Default `build` leaves ATP_PUBLIC unset so
 # dune runtest / opam with-test stay offline-safe.
 #
@@ -11,6 +11,11 @@ name: PublicLive
 on:
   workflow_dispatch:
 
+# Naming bash turns on pipefail, so a failing test fails the job.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   public-live:
     strategy:
@@ -22,6 +27,7 @@ jobs:
           - 4.14.1
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     env:
       ATP_PUBLIC: "1"
       ATP_AUTH: ${{ secrets.ATP_AUTH }}

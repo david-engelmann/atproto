@@ -172,41 +172,48 @@ module Sync = struct
     let headers = headers_of (Some s) in
     Cohttp_client.get_ok (url ^ "?" ^ body) headers
 
+  let image_types =
+    [
+      "image/jpeg";
+      "image/png";
+      "image/gif";
+      "image/bmp";
+      "image/webp";
+      "image/svg+xml";
+      "image/tiff";
+    ]
+
   (** Write the [com.atproto.sync.getBlob] image for [did] / [cid] to
-      [filename] when the Content-Type is an image. *)
+      [filename]. Writes nothing when the Content-Type is not an image.
+      Raises [Error.Error.Xrpc_error] on HTTP status 400 or above. *)
   let download_image (s : Session.session) (did : string) (cid : string)
       (filename : string) : unit Lwt.t =
     let open Lwt.Infix in
-    let bearer_token = Session.bearer_token_from_session s in
-    let application_json = Cohttp_client.application_json_setting_tuple in
-    let headers =
-      Cohttp_client.create_headers_from_pairs [ application_json; bearer_token ]
+    let url =
+      App.create_endpoint_url (App.create_base_url s)
+        (create_sync_endpoint "getBlob")
     in
-    let base_url = App.create_base_url s in
-    let get_blob_url =
-      App.create_endpoint_url base_url (create_sync_endpoint "getBlob")
-    in
-    let body =
+    let query =
       Cohttp_client.create_body_from_pairs [ ("did", did); ("cid", cid) ]
     in
-    Cohttp_client.get_content_type_with_body_headers get_blob_url body headers
-    >>= fun content_type ->
+    Cohttp_client.request_full `GET
+      (url ^ "?" ^ query)
+      [ Session.bearer_token_from_session s ]
+    >>= fun (status, headers, blob) ->
+    Error.Error.check_response ~status blob;
+    let content_type =
+      List.find_map
+        (fun (name, value) ->
+          if String.lowercase_ascii name = "content-type" then
+            Some (String.trim (List.hd (String.split_on_char ';' value)))
+          else None)
+        headers
+    in
     match content_type with
-    | ct
-      when List.mem ct
-             [
-               "image/jpeg";
-               "image/png";
-               "image/gif";
-               "image/bmp";
-               "image/webp";
-               "image/svg+xml";
-               "image/tiff";
-             ] ->
-        get_blob s did cid >>= fun blob ->
+    | Some ct when List.mem ct image_types ->
         Lwt_io.with_file ~mode:Lwt_io.Output filename (fun oc ->
             Lwt_io.write oc blob)
-    | _ -> Lwt.return ()
+    | _ -> Lwt.return_unit
 
   let get_blocks_url ?host ?session ~did ~cids () : string =
     let host = host_of ?host session in
