@@ -20,6 +20,17 @@ Fixes found by running the library against two PDS implementations, the
 official one and [diamondback](https://github.com/haileyok/diamondback),
 and against diamondback's Spaces test vectors.
 
+### Security
+
+- `wss://` streams (firehose, Jetstream, labels) and the HTTP/2 client
+  (`Http_client`, `Client.get_json_h2`, `Client.post_json_h2`) check the
+  server's TLS certificate. They accepted any, and `~tls_verify:true` did
+  nothing, so someone on the network path could pose as the server and
+  read an access token sent with the `_h2` functions. Other XRPC and OAuth
+  requests go through Cohttp, which checks. A refused certificate raises
+  `Tls_client.Certificate_error`. For a private certificate authority set
+  `SSL_CERT_FILE`, or pass `~tls_verify:false` to `Websocket.connect`.
+
 ### Fixed
 
 - OAuth requests to a PDS recover when the DPoP nonce goes stale. A PDS
@@ -35,6 +46,8 @@ and against diamondback's Spaces test vectors.
   under Lwt, used to end the stream with an SSL read error.
 - Closing a `wss://` connection closes its socket. Each reconnect used to
   leave one open.
+- `Http_client` tries a host's other addresses when the first can't be
+  reached.
 - `Dag_cbor` refuses text that isn't valid UTF-8 and tags other than 42.
 - `Did_key` no longer accepts a key that starts with a capital `Z`.
 - Structured fields refuse misplaced base64 padding.

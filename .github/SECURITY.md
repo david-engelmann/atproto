@@ -7,6 +7,15 @@
 **1.0.2**) get no fixes; upgrade to 2.2.1. This library does not host a PDS,
 chat service, video transcoder, Tap, SMS gateway, or push backend.
 
+## Fixed in 2.2.1: TLS certificates not checked
+
+In **2.2.0 and earlier**, `Websocket` (firehose, Jetstream, label streams)
+and `Http_client` (HTTP/2, used by `Client.get_json_h2` and
+`Client.post_json_h2`) accepted any server certificate. Someone on the
+network path could pose as the server, change what a stream delivers, and
+read an access token sent with the `_h2` functions. Other XRPC and OAuth
+requests were not affected. Upgrade to 2.2.1.
+
 ## Fixed in 2.0.0: secp256k1 randomness
 
 In **1.0.2 and earlier**, `K256.sign` drew ECDSA nonces from OCaml's

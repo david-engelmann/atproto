@@ -97,11 +97,13 @@
   test_blob
   test_blocks
   test_download_image
+  test_tls
   test_video
   test_xrpc)
  (deps
   (glob_files fixtures/star/*.json)
   (glob_files fixtures/mst/*.json)
+  (glob_files fixtures/tls/*.pem)
   %{project_root}/lexicons/official-nsids.json)
  (libraries
   uri
@@ -195,6 +197,7 @@
   test_blob
   test_blocks
   test_download_image
+  test_tls
   test_video
   test_xrpc))
 

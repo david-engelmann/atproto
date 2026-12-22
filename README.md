@@ -168,6 +168,7 @@ Pushes to `main` deploy odoc with GitHub Actions Pages. Pull requests also uploa
 | Records (other) | `Site`, `Germnetwork` | `site.standard.*` and `com.germnetwork.declaration` builders |
 | HTTP | `Client`, `Http_client`, `App` | Shared XRPC GET/POST; HTTP/2 TLS for public HTTPS |
 | Spaces (experimental) | `Space_xrpc`, `Space_credential`, `Space_mac`, `Space_sync`, `Space_commit`, `Lt_hash`, `At_uri.Space`, `Oauth_scope.Space` | Permissioned data as merged in [atproto#6031](https://github.com/bluesky-social/atproto/pull/6031): spaces XRPC, space credentials, MAC-verified reads, STAR sync, `space:` scopes |
+| TLS | `Tls_client` | Certificate checks for the WebSocket and HTTP/2 clients |
 | Encodings | `Star`, `Structured_field` | DASL STAR archives; RFC 9651 structured fields |
 
 Functions are in [odoc](https://david-engelmann.github.io/atproto/atproto/). What shipped when is in the [CHANGELOG](CHANGELOG.md).

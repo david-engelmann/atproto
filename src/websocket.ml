@@ -1,5 +1,6 @@
 open Hash
 open Base64url
+open Tls_client
 
 (** Minimal RFC 6455 client (wss:// TLS and ws:// cleartext). *)
 module Websocket = struct
@@ -325,9 +326,10 @@ module Websocket = struct
                       got)))
 
   (** Open a WebSocket to [url] ([wss://] TLS or [ws://] cleartext).
-      Optional [extra_headers] are sent on the handshake. Default
-      [tls_verify] is [false]. *)
-  let connect ?(tls_verify = false) ?(extra_headers = []) (url : string) : t =
+      Optional [extra_headers] are sent on the handshake. The server's
+      certificate is checked, and {!Tls_client.Certificate_error} raised if
+      it isn't good for the host; [~tls_verify:false] turns that off. *)
+  let connect ?(tls_verify = true) ?(extra_headers = []) (url : string) : t =
     let p = parse_url url in
     if p.secure then Ssl.init ();
     let he = Unix.gethostbyname p.host in
@@ -336,16 +338,22 @@ module Websocket = struct
     let fd = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
     Unix.set_nonblock fd;
     Unix.clear_nonblock fd;
-    Unix.connect fd (Unix.ADDR_INET (he.Unix.h_addr_list.(0), p.port));
-    let transport =
+    let open_transport () =
+      Unix.connect fd (Unix.ADDR_INET (he.Unix.h_addr_list.(0), p.port));
       if p.secure then (
-        let ctx = Ssl.create_context Ssl.TLSv1_2 Ssl.Client_context in
-        if not tls_verify then Ssl.set_verify ctx [] None;
-        let ssl = Ssl.embed_socket fd ctx in
-        (try Ssl.set_client_SNI_hostname ssl p.host with _ -> ());
-        Ssl.connect ssl;
+        let verify = tls_verify in
+        let ssl = Ssl.embed_socket fd (Tls_client.context ~verify ()) in
+        Tls_client.expect_host ~verify ssl p.host;
+        (try Ssl.connect ssl
+         with exn -> raise (Tls_client.handshake_error ssl p.host exn));
         Tls ssl)
       else Tcp fd
+    in
+    let transport =
+      try open_transport ()
+      with exn ->
+        (try Unix.close fd with _ -> ());
+        raise exn
     in
     let key = Base64url.encode_std ~pad:true (random_bytes 16) in
     let req =

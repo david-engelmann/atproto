@@ -39,7 +39,8 @@
   (cohttp
    (>= 5.1.0))
   cohttp-lwt-unix
-  ssl
+  (ssl
+   (>= 0.5.12))
   lwt_ssl
   jose
   (digestif
