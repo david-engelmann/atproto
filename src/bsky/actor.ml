@@ -119,6 +119,7 @@ module Actor = struct
     display_name : string option;
     description : string option;
     avatar : string option;
+    banner : string option;
     indexed_at : string;
     viewer : viewer_status;
     labels : string list option;
@@ -129,6 +130,7 @@ module Actor = struct
     handle : string;
     display_name : string option;
     avatar : string option;
+    banner : string option;
     indexed_at : string;
     viewer : viewer_status;
     labels : string list option;
@@ -465,7 +467,16 @@ module Actor = struct
     in
     let viewer = json |> member "viewer" |> parse_viewer_status in
     let labels = Label.Label.parse_label_values (json |> member "labels") in
-    { did; handle; display_name; avatar; indexed_at; viewer; labels }
+    {
+      did;
+      handle;
+      display_name;
+      avatar;
+      banner = extract_string_option json "banner";
+      indexed_at;
+      viewer;
+      labels;
+    }
 
   let parse_short_profile json : short_profile =
     let open Yojson.Safe.Util in
@@ -485,6 +496,7 @@ module Actor = struct
       display_name;
       description;
       avatar;
+      banner = extract_string_option json "banner";
       indexed_at;
       viewer;
       labels;

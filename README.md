@@ -14,6 +14,33 @@ This is a **client**. It does not host a PDS, chat service, video transcoder, Ta
 
 ## Quick start
 
+### Try it offline
+
+No account, API key, or network calls. You need [opam](https://opam.ocaml.org/doc/Install.html) with OCaml 4.14 or 5.1 to 5.3, and libzstd (see [Install](#install)).
+
+```shell
+git clone https://github.com/david-engelmann/atproto.git && cd atproto
+opam install . --deps-only
+dune exec -- examples/hello.exe
+```
+
+The first `opam install` compiles the dependencies, which takes about three minutes on a GitHub runner. After that, the example builds and runs in seconds. [`hello.ml`](examples/hello.ml) finds the links and hashtags in a text, builds the post record, and computes its CID:
+
+```text
+facet  "https://ocaml.org"
+facet  "#atproto"
+cid    bafyreiha6ln7n2w5zna5jaba6xwl6kmdsuyhz23j2j6fp53dg5e4na2pga
+uri    at://did:plc:alice22222222222222222222/app.bsky.feed.post/3n5ayvfg62222
+```
+
+[`spaces_client.ml`](examples/spaces_client.ml) does the same for the experimental [Spaces](https://david-engelmann.github.io/atproto/atproto/spaces.html) client. It verifies a record from another member's PDS, refuses a forged one, and syncs from a notification, all against canned replies:
+
+```shell
+dune exec -- examples/spaces_client.exe
+```
+
+### Call the network
+
 This run needs the public network and no `ATP_AUTH`. `Identity.resolve_handle` asks the entryway (`ATP_HOST`, default `bsky.social`) for a DID. `Identity.resolve` then reads that DID document for the handle and the PDS. `ATP_PUBLIC` only gates live tests, so you don't need it here.
 
 ```shell
@@ -158,6 +185,7 @@ Create a `.env` (see `sample.env`) when you need a session or a non-default host
 | `ATP_AUTH` | `EmailAddress:AppPassword`, use an [App Password](https://bsky.app/settings/app-passwords) |
 | `ATP_HOST` | PDS / entryway host **without** a scheme (`bsky.social`; `localhost:2583` locally) |
 | `ATP_SCHEME` | `https` (default) or `http` for a local stack without TLS |
+| `ATP_HTTP_TIMEOUT` | Seconds an XRPC request may take before `Cohttp_client.Timeout`. Unset means no limit. In code: `Cohttp_client.timeout := Some 30.` |
 | `ATP_PUBLIC` | Set `1` / `true` / `yes` / `on` to run unauthenticated public-network tests. Leave unset so `with-test` stays offline. |
 
 Optional hosts (all without a scheme): `ATP_APPVIEW_HOST` (default `public.api.bsky.app`), `ATP_APPVIEW_DID` (default `did:web:api.bsky.app`), `ATP_OZONE_HOST` (default `localhost:2587`) / `ATP_OZONE_DID`, `ATP_CHAT_HOST` / `ATP_CHAT_DID`, `ATP_VIDEO_HOST`. Local extras: `ATP_AUTH_BOB`, `ATP_AUTH_OZONE`, `PLC_ORIGIN`, `BASE_ENDPOINT` (default `xrpc`). `sample.env` has the full list.
@@ -184,7 +212,7 @@ Clients for Bluesky-hosted chat, video, contacts, push, and Jetstream. This repo
 - **SMS / push.** Hosted Bluesky SMS (`ATP_PHONE=1` and an E.164 number you own). `Notification.register_push` takes a caller gateway. Official Bluesky push is closed to the official app. See `examples/contacts_production.ml`.
 - **Spaces.** Start with the [Spaces guide](https://david-engelmann.github.io/atproto/atproto/spaces.html) and `examples/spaces_tour.ml`. `Space_xrpc` is a client for permissioned data as merged in [atproto#6031](https://github.com/bluesky-social/atproto/pull/6031) (proposal [0016](https://github.com/bluesky-social/proposals/blob/main/0016-permissioned-data/README.md)). Space management, writes, and your own repo go through your PDS session (`open_client`). Other members' repos and the writer set go through a space credential from the space host (`authorizeSpaceSync`): each request is signed, and records, commits, and repo snapshots are checked against the author's MAC (`listRecords` carries no MAC upstream). Spaces support is **experimental** and follows upstream changes. This repo does not run a space host. Unit tests are offline (upstream vectors plus an in-process fake host). `make test-spaces` and the CI `local-spaces` job also run the client against the official TypeScript PDS as space host (two PDSes and PLC from `@atproto/dev-env`): cross-PDS credentials, MAC-verified reads, incremental sync, writer sets, blobs, and access control. CI also runs `examples/spaces_tour.ml` against that network.
 
-Official lexicons are pinned in `lexicons/official-nsids.json`: `com.atproto` and `tools.ozone` at bluesky-social/atproto [`ba4721bc`](https://github.com/bluesky-social/atproto/commit/ba4721bc410c3c3c9aba906497a3b24ba4f135d6), and `app.bsky`, `chat.bsky`, and `network.bsky` at bluesky-social/bsky [`fa940b21`](https://github.com/bluesky-social/bsky/commit/fa940b21fa0d793c2961ef7574e56bf159a16282), where upstream now keeps them. CI `@lexicon-coverage` fails if a pinned public client NSID lacks a helper (or an explicit skip), and the `lexicon-pin` workflow keeps an issue open while either repo is ahead of its pin. That gate is not `dune runtest` / opam `with-test`. Hosted-only *servers* are not skip reasons.
+Official lexicons are pinned in `lexicons/official-nsids.json`: `com.atproto` and `tools.ozone` at bluesky-social/atproto [`ba4721bc`](https://github.com/bluesky-social/atproto/commit/ba4721bc410c3c3c9aba906497a3b24ba4f135d6), and `app.bsky`, `chat.bsky`, and `network.bsky` at bluesky-social/bsky [`c9ff1a86`](https://github.com/bluesky-social/bsky/commit/c9ff1a861d434533fc049c7df13d66716aed3d9c), where upstream now keeps them. CI `@lexicon-coverage` fails if a pinned public client NSID lacks a helper (or an explicit skip), and the `lexicon-pin` workflow keeps an issue open while either repo is ahead of its pin. That gate is not `dune runtest` / opam `with-test`. Hosted-only *servers* are not skip reasons.
 
 ## Development
 
@@ -202,6 +230,7 @@ Examples under `examples/`. `dune build` typechecks them. None of them start a h
 
 | File | Demo |
 | --- | --- |
+| [`examples/hello.ml`](examples/hello.ml) | Offline: find links and hashtags in a text, build a post record, compute its CID and `at://` URI |
 | [`examples/quickstart.ml`](examples/quickstart.ml) | Public network: resolve a handle (entryway), then read its DID document for the handle and PDS; no `ATP_AUTH` |
 | [`examples/did_document.ml`](examples/did_document.ml) | Public network: read a `did:plc` document from the PLC directory and print the handle claim, signing key, and PDS |
 | [`examples/public_repo.ml`](examples/public_repo.ml) | Public network: resolve a handle to its PDS, then describe the repo, list a collection, and read one record with no session |
@@ -214,5 +243,5 @@ Examples under `examples/`. `dune build` typechecks them. None of them start a h
 | [`examples/repo_sync_indexer.ml`](examples/repo_sync_indexer.ml) | Indexer / backfill via `Repo_sync` (not a Tap host) |
 | [`examples/jetstream_archive.ml`](examples/jetstream_archive.ml) | Jetstream archive HTTP with an operator-supplied key |
 | [`examples/contacts_production.ml`](examples/contacts_production.ml) | Hosted phone / contacts / push clients (no SMS or APNs/FCM) |
-| [`examples/spaces_client.ml`](examples/spaces_client.ml) | Spaces client wiring, offline: `space:` scope, session PDS, `open_client` (no space host) |
+| [`examples/spaces_client.ml`](examples/spaces_client.ml) | Spaces client, offline with canned replies: `space:` scope, MAC-verified read, a refused forgery, key rotation, sync from a notification (no space host) |
 | [`examples/spaces_tour.ml`](examples/spaces_tour.ml) | A space end to end against the official PDS as space host (`scripts/local-spaces.sh`): members across two PDSes, MAC-verified reads, sync, access control |

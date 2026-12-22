@@ -708,8 +708,24 @@ let test_parse_embed_external_view_data _ =
           );
           ( "unverifiedAssociatedRecords",
             `List [ `Assoc [ ("$type", `String "site.standard.document") ] ] );
+          ( "validationErrors",
+            `List
+              [
+                `Assoc
+                  [
+                    ("code", `String "UrlMismatch");
+                    ("message", `String "Different host");
+                  ];
+              ] );
         ])
   in
+  OUnit2.assert_equal
+    [
+      ({ code = "UrlMismatch"; message = "Different host" }
+        : Embed.embed_validation_error);
+    ]
+    failed.validation_errors;
+  OUnit2.assert_equal [] v.validation_errors;
   OUnit2.assert_bool "no data" (failed.data = None);
   OUnit2.assert_equal 0 (List.length failed.associated_refs);
   OUnit2.assert_equal 1 (List.length failed.unverified_associated_refs);

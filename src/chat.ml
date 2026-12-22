@@ -2071,7 +2071,11 @@ module Chat = struct
           "Chat.decode_mod_event_frame: expected header and body CBOR values"
 
   (** Operator event stream via [chat.bsky.moderation.subscribeModEvents].
-      Hosted chat service; this library does not host a chat backend. *)
+      Hosted chat service; this library does not host a chat backend.
+      @deprecated
+        Upstream moved it to
+        [internal.bsky.moderation.subscribeModEvents], which is not a
+        public API. *)
   let subscribe_mod_events ?session ?proxy ?(host = default_mod_events_host)
       ?cursor ?max_messages f =
     let extra =

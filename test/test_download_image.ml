@@ -13,19 +13,23 @@ let test_download_image _ =
     "ATP_AUTH not configured; live Bluesky test skipped";
   let test_session = create_test_session () |> Session.refresh_session_auth in
   let did = test_session.auth.did in
-  let blobs = Sync.list_blobs ~session:test_session ~limit:20 did in
+  (* An image that the CI account owns. *)
+  let cid = "bafkreieva64qpnxs7zmwc6ezo7hatq4d22ot7wqlj4hi24zimjqzoye4wq" in
+  skip_if
+    (did <> "did:plc:xov3uvxfd4to6ev3ak5g5uxk")
+    "the image belongs to the CI account";
+  let blob = Lwt_main.run (Sync.get_blob test_session did cid) in
+  OUnit2.assert_equal ~printer:Fun.id cid
+    Atproto.Cid.Cid.(to_string (of_blob blob));
   let file = Filename.temp_file "atproto" ".image" in
   Fun.protect
     ~finally:(fun () -> Sys.remove file)
     (fun () ->
-      let is_image cid =
-        Lwt_main.run (Sync.download_image test_session did cid file);
-        (Unix.stat file).st_size > 0
-      in
-      skip_if
-        (not (List.exists is_image blobs.cids))
-        "the test account has no image among its first blobs")
+      Lwt_main.run (Sync.download_image test_session did cid file);
+      OUnit2.assert_equal ~printer:string_of_int (String.length blob)
+        (Unix.stat file).st_size)
 
+(* The CID of a blob that nobody uploaded. *)
 let test_download_image_error _ =
   skip_if
     (not Auth.has_live_credentials)
@@ -34,7 +38,7 @@ let test_download_image_error _ =
   match
     Lwt_main.run
       (Sync.download_image test_session test_session.auth.did
-         "bafkreieva64qpnxs7zmwc6ezo7hatq4d22ot7wqlj4hi24zimjqzoye4wq" "unused")
+         "bafkreigkg4ckucyg6wkuy6poqn72ufjnqtllfvbihdygg6qv5wudg7n5zy" "unused")
   with
   | () -> OUnit2.assert_failure "a missing blob should raise"
   | exception Atproto.Error.Error.Xrpc_error (400, _) -> ()
