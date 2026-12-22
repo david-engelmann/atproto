@@ -143,8 +143,7 @@ let read_request c =
       | Some body ->
           let head = String.sub got 0 body in
           if is_chunked head then
-            String.length got > body
-            && String.ends_with ~suffix:"0\r\n\r\n" got
+            String.length got > body && String.ends_with ~suffix:"0\r\n\r\n" got
           else String.length got - body >= content_length head
       | None -> false
     in
