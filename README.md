@@ -2,13 +2,14 @@
 
 Typed OCaml client for the [AT Protocol](https://atproto.com).
 
-[![opam](https://img.shields.io/badge/opam-2.1.0-orange)](https://opam.ocaml.org/packages/atproto/)
+[![release](https://img.shields.io/github/v/release/david-engelmann/atproto?label=release&color=orange)](https://github.com/david-engelmann/atproto/releases)
+[![opam](https://img.shields.io/badge/opam-atproto-orange)](https://opam.ocaml.org/packages/atproto/)
 [![docs](https://img.shields.io/badge/docs-odoc-informational)](https://david-engelmann.github.io/atproto/atproto/)
 [![TestSuite](https://github.com/david-engelmann/atproto/actions/workflows/test_suite.yml/badge.svg)](https://github.com/david-engelmann/atproto/actions/workflows/test_suite.yml)
 
 Resolve identities, read and write repositories, follow the firehose, and call AppView, Ozone, and hosted Bluesky services (chat, video, Jetstream). XRPC, CID/CAR/MST, lexicons, and OAuth/DPoP are in the library.
 
-Install **2.1.0** from opam with `opam update && opam install atproto`. Pin this repo or a local clone for an unreleased tip. See [CHANGELOG.md](CHANGELOG.md).
+Install with `opam update && opam install atproto`. The current release is **2.2.0**. If opam still offers an older version, pin the tag: `opam pin add atproto git+https://github.com/david-engelmann/atproto.git#2.2.0`. See [CHANGELOG.md](CHANGELOG.md).
 
 This is a **client**. It does not host a PDS, chat service, video transcoder, Tap, SMS gateway, or push backend. See [Client only](#client-only).
 
@@ -16,7 +17,7 @@ This is a **client**. It does not host a PDS, chat service, video transcoder, Ta
 
 ### Try it offline
 
-No account, API key, or network calls. You need [opam](https://opam.ocaml.org/doc/Install.html) with OCaml 4.14 or 5.1 to 5.3, and libzstd (see [Install](#install)).
+No account, API key, or network calls. You need [opam](https://opam.ocaml.org/doc/Install.html) with OCaml 4.14.1 or later, and libzstd (see [Install](#install)).
 
 ```shell
 git clone https://github.com/david-engelmann/atproto.git && cd atproto
@@ -103,7 +104,7 @@ Search needs a session. On 2026-12-03 an unauthenticated `Feed.search_posts` cal
 ## Install
 
 The published package is [atproto on opam](https://opam.ocaml.org/packages/atproto/).
-Requires OCaml **>= 4.14.1** (CI: **4.14.1**, **5.3.0** and **5.5.2**). CI builds and tests on Linux (Ubuntu 22.04) and macOS (Apple silicon). Jetstream dict-zstd needs system **libzstd** (Debian/Ubuntu `libzstd-dev`, macOS Homebrew `zstd`); opam 2.1 and later offers to install it. **2.1.0 and earlier install on Linux only**, because of a dependency that has since been replaced; on macOS, pin the GitHub repo until the next release.
+Requires OCaml **>= 4.14.1** (CI: **4.14.1**, **5.3.0** and **5.5.2**). CI builds and tests on Linux (Ubuntu 22.04) and macOS (Apple silicon). Jetstream dict-zstd needs system **libzstd** (Debian/Ubuntu `libzstd-dev`, macOS Homebrew `zstd`); opam 2.1 and later offers to install it. macOS and OCaml 5.4 or later need **2.2.0** or later.
 
 From a local clone, or an unreleased tip:
 
