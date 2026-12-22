@@ -15,13 +15,6 @@ substitute for `git log`.
 
 ## [Unreleased]
 
-### Fixed
-
-- The package installs on macOS. `zstandard`, which is Linux-only on
-  opam, is replaced by [`zstd`](https://opam.ocaml.org/packages/zstd/),
-  a binding to the same libzstd. CI now builds and tests on macOS. The
-  `Jetstream` API is unchanged.
-
 ### Changed
 
 - Lexicon pin: bluesky-social/bsky `cfaf2d9b` → `fa940b21` (429 NSIDs).
@@ -37,6 +30,13 @@ substitute for `git log`.
 - `Unspecced.get_atmosphere_timeline` (marked `@deprecated` in its
   docs): its endpoint was removed upstream (bluesky-social/bsky#125).
   Use `get_atmosphere_timeline_v2`.
+
+### Fixed
+
+- The package installs on macOS. `zstandard`, which is Linux-only on
+  opam, is replaced by [`zstd`](https://opam.ocaml.org/packages/zstd/),
+  a binding to the same libzstd. CI now builds and tests on macOS. The
+  `Jetstream` API is unchanged.
 
 ## [2.1.0] - 2026-12-10
 
