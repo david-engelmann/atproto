@@ -3,11 +3,10 @@
 All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Current package version is **2.1.0** (`dune-project` / `atproto.opam`),
-tagged [`2.1.0`](https://github.com/david-engelmann/atproto/releases/tag/2.1.0).
-2.1.0 is on opam (ocaml/opam-repository#31440). **2.0.0** was tagged
-but never published to opam; 2.1.0 contains it. The prior opam release
-is **1.0.2**.
+Current package version is **2.2.0** (`dune-project` / `atproto.opam`),
+tagged [`2.2.0`](https://github.com/david-engelmann/atproto/releases/tag/2.2.0).
+On opam, 2.2.0 follows **2.1.0** and **1.0.2**; **2.0.0** was tagged but
+never published there, and 2.1.0 contains it.
 
 This file is the human-readable release history. PR numbers are
 included sparingly so a change can be traced; they are not a
@@ -15,8 +14,25 @@ substitute for `git log`.
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-22
+
+The package now installs on macOS, `getBlob` and the video upload limits
+work against Bluesky's servers, and the bindings match Bluesky's current
+lexicons. Two examples run offline, with no account.
+
+**Upgrading from 2.1.0:** existing function calls still compile. Some
+records gained fields, listed under Changed, so code that builds those
+records with `{ ... }` literals needs an edit. Lexicons gain fields often,
+so a minor release may add record fields. A change that breaks function
+calls waits for a major release.
+
 ### Added
 
+- Two offline examples whose output the tests check.
+  `examples/hello.ml` detects links and hashtags, builds a post, and
+  computes its CID. `examples/spaces_client.ml` is now a walkthrough of
+  the experimental Spaces client: a verified read, a refused forgery, and
+  a sync, all against canned replies.
 - `Cohttp_client.timeout` (or `ATP_HTTP_TIMEOUT`): a limit in seconds for
   XRPC requests, which could wait forever on a stalled server. Off by
   default; past it, the call raises `Cohttp_client.Timeout`.

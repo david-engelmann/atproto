@@ -1,6 +1,6 @@
 # Contributing
 
-Pull requests are welcome. Package version on this tree is **2.1.0**.
+Pull requests are welcome. Package version on this tree is **2.2.0**.
 Install with `opam update` and `opam install atproto`.
 Contributors may pin a local clone or the GitHub tip (see
 [README.md](../README.md)). Product docs are in
@@ -42,7 +42,8 @@ locally with `make doc` (`dune build @doc`, then
 
 ## Checks
 
-CI jobs: `build`, `lint-doc`, `lint-fmt`, `lint-opam`, `local-pds`.
+CI jobs: `build`, `lint-doc`, `lint-fmt`, `lint-opam`, `local-pds`,
+`local-spaces`.
 Public-internet hops are the optional **PublicLive** workflow
 (`workflow_dispatch`, `ATP_PUBLIC=1`); they are not a required
 TestSuite / merge-when-green check.

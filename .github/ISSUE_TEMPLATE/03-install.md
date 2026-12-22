@@ -17,7 +17,7 @@ labels: ""
 **Command and output**
 Paste the command and the error.
 
-**2.1.0** is the current release. Install with:
+**2.2.0** is the current release (macOS needs 2.2.0 or later). Install with:
 
 ```shell
 opam update
