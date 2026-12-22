@@ -3,9 +3,9 @@ open Cohttp_lwt_unix
 
 (** Cohttp Lwt helpers shared by session, identity, and XRPC clients. *)
 module Cohttp_client = struct
+  exception Timeout of string
   (** The request took longer than {!timeout}. Carries the URL without its
       query. *)
-  exception Timeout of string
 
   (** Seconds a request may take, from connecting to the last byte of the
       response. [None], the default, waits for as long as the server does.
