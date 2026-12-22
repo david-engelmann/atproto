@@ -15,6 +15,13 @@ substitute for `git log`.
 
 ## [Unreleased]
 
+### Fixed
+
+- The package installs on macOS. `zstandard`, which is Linux-only on
+  opam, is replaced by [`zstd`](https://opam.ocaml.org/packages/zstd/),
+  a binding to the same libzstd. CI now builds and tests on macOS. The
+  `Jetstream` API is unchanged.
+
 ### Changed
 
 - Lexicon pin: bluesky-social/bsky `cfaf2d9b` → `fa940b21` (429 NSIDs).

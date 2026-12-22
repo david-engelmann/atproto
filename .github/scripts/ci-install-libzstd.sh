@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# Install Ubuntu libzstd-dev for Jane Street zstandard / Jetstream dict-zstd.
+# Install libzstd (Ubuntu libzstd-dev, Homebrew zstd) for opam zstd /
+# Jetstream dict-zstd.
 # GitHub ubuntu runners ship third-party apt sources (Google Chrome
 # .list/.sources, Microsoft packages). Those indexes flake (Hash Sum
 # mismatch, 403 Forbidden / "no longer signed") and must not fail
 # required CI. libzstd-dev is in Ubuntu main.
 set -euo pipefail
+
+if [ "$(uname -s)" = Darwin ]; then
+  brew list zstd >/dev/null 2>&1 || brew install zstd
+  exit 0
+fi
 
 third_party_sources="$(
   grep -lRE 'dl.google.com|packages.microsoft.com' \

@@ -12,7 +12,7 @@ labels: ""
 - OCaml version (must be `>= 4.14.1` and `< 5.4`; CI is 4.14.1 and 5.3.0):
 - opam version / switch:
 - OS:
-- System libzstd (Jane Street `zstandard` / Jetstream dict-zstd; Ubuntu/Debian `libzstd-dev`, macOS Homebrew `zstd`):
+- System libzstd (opam `zstd` / Jetstream dict-zstd; Ubuntu/Debian `libzstd-dev`, macOS Homebrew `zstd`):
 
 **Command and output**
 Paste the command and the error.
@@ -31,4 +31,4 @@ opam pin add atproto git+https://github.com/david-engelmann/atproto.git
 # or: opam pin add atproto .
 ```
 
-Jetstream dict-zstd needs Jane Street `zstandard` / system libzstd (Ubuntu/Debian `libzstd-dev`, macOS Homebrew `zstd`) before `opam install` / `opam pin`.
+Jetstream dict-zstd needs opam `zstd` / system libzstd (Ubuntu/Debian `libzstd-dev`, macOS Homebrew `zstd`) before `opam install` / `opam pin`.
