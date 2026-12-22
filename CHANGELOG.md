@@ -30,6 +30,11 @@ and against diamondback's Spaces test vectors.
   `validate: true`, which a PDS refuses for a lexicon it doesn't know.
   Now the server checks the lexicons it knows and accepts the rest; pass
   `~validate:true` for the old behavior.
+- The firehose, Jetstream and label streams keep going when a signal
+  arrives while they wait. One that a program handles, such as `SIGCHLD`
+  under Lwt, used to end the stream with an SSL read error.
+- Closing a `wss://` connection closes its socket. Each reconnect used to
+  leave one open.
 - `Dag_cbor` refuses text that isn't valid UTF-8 and tags other than 42.
 - `Did_key` no longer accepts a key that starts with a capital `Z`.
 - Structured fields refuse misplaced base64 padding.

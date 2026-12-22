@@ -133,15 +133,27 @@ module Websocket = struct
     let payload = if masked then mask_payload mask_key payload else payload in
     ({ fin; opcode; payload }, !off)
 
+  (* A signal that has a handler (Lwt has one for SIGCHLD) interrupts the
+     system call. Nothing is lost, so try again. *)
+  let rec uninterrupted f =
+    match f () with
+    | n -> n
+    | exception
+        ( Unix.Unix_error (Unix.EINTR, _, _)
+        | Ssl.Read_error (Ssl.Error_want_read | Ssl.Error_want_write)
+        | Ssl.Write_error (Ssl.Error_want_read | Ssl.Error_want_write) ) ->
+        uninterrupted f
+
   let read_exact transport n =
     let buf = Bytes.create n in
     let rec loop off =
       if off = n then Bytes.to_string buf
       else
         let got =
-          match transport with
-          | Tls ssl -> Ssl.read ssl buf off (n - off)
-          | Tcp fd -> Unix.read fd buf off (n - off)
+          uninterrupted (fun () ->
+              match transport with
+              | Tls ssl -> Ssl.read ssl buf off (n - off)
+              | Tcp fd -> Unix.read fd buf off (n - off))
         in
         if got = 0 then failwith "Websocket: connection closed";
         loop (off + got)
@@ -154,14 +166,27 @@ module Websocket = struct
       if off >= Bytes.length buf then ()
       else
         let w =
-          match transport with
-          | Tls ssl -> Ssl.write ssl buf off (Bytes.length buf - off)
-          | Tcp fd -> Unix.write fd buf off (Bytes.length buf - off)
+          uninterrupted (fun () ->
+              match transport with
+              | Tls ssl -> Ssl.write ssl buf off (Bytes.length buf - off)
+              | Tcp fd -> Unix.write fd buf off (Bytes.length buf - off))
         in
         if w = 0 then failwith "Websocket: write failed";
         loop (off + w)
     in
     loop 0
+
+  (* [Ssl.shutdown] leaves the socket open. *)
+  let close_transport transport =
+    let fd =
+      match transport with
+      | Tls ssl ->
+          (try Ssl.shutdown ssl with _ -> ());
+          Ssl.file_descr_of_socket ssl
+      | Tcp fd -> fd
+    in
+    (try Unix.shutdown fd Unix.SHUTDOWN_ALL with _ -> ());
+    try Unix.close fd with _ -> ()
 
   (** Send [payload] as a frame (default opcode 2 / binary). *)
   let send (ws : t) ?(opcode = 2) (payload : string) : unit =
@@ -354,11 +379,7 @@ module Websocket = struct
       if len > 0 && len <= 16384 then read_exact transport len else ""
     in
     let abort code body =
-      (try
-         match transport with
-         | Tls ssl -> Ssl.shutdown ssl
-         | Tcp fd -> Unix.close fd
-       with _ -> ());
+      close_transport transport;
       raise (Handshake_error (code, body))
     in
     if status_code <> 101 then abort status_code (read_error_body ());
@@ -374,22 +395,14 @@ module Websocket = struct
          ~offered:(offered_subprotocols extra_headers)
          (header_value headers "sec-websocket-protocol")
      with Subprotocol_error _ as exn ->
-       (try
-          match transport with
-          | Tls ssl -> Ssl.shutdown ssl
-          | Tcp fd -> Unix.close fd
-        with _ -> ());
+       close_transport transport;
        raise exn);
     { transport }
 
   (** Send close and shut down the transport. *)
   let close (ws : t) =
     (try send_close ws with _ -> ());
-    match ws.transport with
-    | Tls ssl -> ( try Ssl.shutdown ssl with _ -> ())
-    | Tcp fd -> (
-        (try Unix.shutdown fd Unix.SHUTDOWN_ALL with _ -> ());
-        try Unix.close fd with _ -> ())
+    close_transport ws.transport
 
   (** {!connect}, run [f], then {!close}. *)
   let with_connection ?tls_verify ?(extra_headers = []) url f =

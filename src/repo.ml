@@ -293,8 +293,7 @@ module Repo = struct
       object string; optional [rkey], [swap_record], and [swap_commit] map
       to the lexicon inputs. Shares [put_record_body] with [put_record_json]. *)
   let put_record (s : Session.session) (repo : string) (collection : string)
-      ?rkey ?validate ?swap_record ?swap_commit (record : string) :
-      string =
+      ?rkey ?validate ?swap_record ?swap_commit (record : string) : string =
     post_repo_write s
       (create_repo_endpoint "putRecord")
       (put_record_body ~repo ~collection ?rkey ?validate ?swap_record
@@ -379,8 +378,8 @@ module Repo = struct
           ]
 
   (** JSON body for [com.atproto.repo.applyWrites]. *)
-  let apply_writes_body ~repo ~writes ?validate ?swap_commit () :
-      Yojson.Safe.t =
+  let apply_writes_body ~repo ~writes ?validate ?swap_commit () : Yojson.Safe.t
+      =
     let fields =
       [
         ("repo", `String repo);
