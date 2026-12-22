@@ -61,8 +61,7 @@ let test_get_head _ =
   skip_without_auth ();
   let test_session = create_test_session () |> Session.refresh_session_auth in
   try
-    let ident = public_actor () in
-    let head = Sync.get_head test_session ident.did in
+    let head = Sync.get_head test_session test_session.auth.did in
     OUnit2.assert_bool "Sync Head is empty" (head <> "")
   with exn -> Public_live.skip_on_host_error "get_head skipped: " exn
 
@@ -70,9 +69,7 @@ let test_get_repo_car _ =
   skip_without_auth ();
   let test_session = create_test_session () |> Session.refresh_session_auth in
   try
-    let ident = public_actor () in
-    let host = public_pds_host ident in
-    let car = Sync.get_repo_car ~host ~session:test_session ident.did in
+    let car = Sync.get_repo_car ~session:test_session test_session.auth.did in
     OUnit2.assert_bool "CAR roots missing"
       (match Car.root car with Some _ -> true | None -> false);
     OUnit2.assert_bool "CAR has no blocks" (List.length car.blocks > 0)

@@ -18,6 +18,12 @@ on:
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
+# Naming bash turns on pipefail. Without it, `dune runtest | tee log`
+# passes when a test fails.
+defaults:
+  run:
+    shell: bash
+
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
   # Package-style build: opam lint + the same `dune build -p` a dependent / `opam install` sees.
@@ -33,6 +39,7 @@ jobs:
           - 5.3.0
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
 
     steps:
       - name: Checkout code
@@ -55,18 +62,11 @@ jobs:
 
       - name: Dune Build
         run: opam exec -- dune build -p atproto
-        env:
-          ATP_AUTH: ${{ secrets.ATP_AUTH }}
-          ATP_HOST: ${{ secrets.ATP_HOST }}
-      # ATP_PUBLIC is intentionally unset: public-internet hops
-      # (plc.directory / AppView / public PDS) stay opt-in so this
-      # job matches opam with-test. Re-run them via PublicLive
-      # (workflow_dispatch) or `make test-public`.
+      # ATP_PUBLIC and ATP_AUTH are intentionally unset, so this job is
+      # offline like opam with-test. Tests that use the public network or
+      # a real account run in PublicLive.
       - name: Dune Test
         run: opam exec -- dune runtest -p atproto 2>&1 | tee dune_runtest.log
-        env:
-          ATP_AUTH: ${{ secrets.ATP_AUTH }}
-          ATP_HOST: ${{ secrets.ATP_HOST }}
       # Repo-drift gate, not @runtest / opam with-test. Unit tests stay on
       # `dune runtest -p atproto`; coverage is CI-only (`@lexicon-coverage`).
       - name: Lexicon coverage
@@ -371,6 +371,7 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       ATP_REQUIRE_SPACE_LOCAL: "1"
+      OUNIT_RUNNER: sequential # as in test/dune
 
     steps:
       - name: Checkout code
