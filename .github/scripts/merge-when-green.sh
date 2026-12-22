@@ -161,6 +161,20 @@ should_merge_pr() {
   return 1
 }
 
+has_approval() {
+  local n="$1"
+  [[ "$(gh pr view "$n" --repo "$REPO" --json latestReviews \
+    --jq 'any(.latestReviews[]; .state == "APPROVED")')" == "true" ]]
+}
+
+# Branch protection asks for a code owner's review. The owner's own PRs
+# pass without one; a Dependabot PR stays BLOCKED until they approve it.
+needs_owner_approval() {
+  local n="$1" login="$2" status="$3"
+  is_dependabot_login "$login" && [[ "$status" == "BLOCKED" ]] \
+    && ! has_approval "$n"
+}
+
 # Merges only the commit whose checks were verified: if the head moved
 # since, GitHub refuses the merge.
 enable_or_merge() {
@@ -297,6 +311,12 @@ process_prs() {
       fi
     fi
 
+    # Expected, so not a failed run.
+    if needs_owner_approval "$n" "$login" "$status"; then
+      log "::notice::PR #$n: checks are green; waiting for a code owner to approve and merge it"
+      continue
+    fi
+
     if enable_or_merge "$n" "$oid"; then
       log "PR #$n: merged"
       merged=1
@@ -371,6 +391,18 @@ run_self_test() {
   eligible_source false someone || { log "FAIL: same-repo should be eligible"; fail=1; }
   eligible_source true 'dependabot[bot]' || { log "FAIL: Dependabot fork should be eligible"; fail=1; }
   eligible_source true outsider && { log "FAIL: other forks should not be eligible"; fail=1; }
+
+  local approved=1
+  has_approval() { return "$approved"; }
+  needs_owner_approval 1 'app/dependabot' BLOCKED \
+    || { log "FAIL: unapproved Dependabot PR should wait for the owner"; fail=1; }
+  needs_owner_approval 1 'app/dependabot' CLEAN \
+    && { log "FAIL: unblocked Dependabot PR should merge"; fail=1; }
+  needs_owner_approval 1 someone BLOCKED \
+    && { log "FAIL: only Dependabot PRs wait for the owner"; fail=1; }
+  approved=0
+  needs_owner_approval 1 'app/dependabot' BLOCKED \
+    && { log "FAIL: approved Dependabot PR should merge"; fail=1; }
 
   local docs_pending_build full_green missing_build failing_fmt
   local docs_failing_pin full_failing_pin failing_fmt_and_pin
