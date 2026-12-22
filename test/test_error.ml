@@ -114,6 +114,37 @@ let test_to_json_roundtrip _ =
 
 (* One-shot HTTP/1.1 server in a child process: answers each connection
    with the next canned [status, content-type, body]. *)
+(* Reads the whole request. Closing a socket with unread bytes resets the
+   connection, and the client may then lose the response. *)
+let read_request c =
+  let chunk = Bytes.create 65536 in
+  let rec find_end s i =
+    if i + 4 > String.length s then None
+    else if String.sub s i 4 = "\r\n\r\n" then Some (i + 4)
+    else find_end s (i + 1)
+  in
+  let content_length head =
+    String.split_on_char '\n' (String.lowercase_ascii head)
+    |> List.find_map (fun line ->
+           match String.split_on_char ':' line with
+           | [ "content-length"; n ] -> int_of_string_opt (String.trim n)
+           | _ -> None)
+    |> Option.value ~default:0
+  in
+  let rec go got =
+    let complete =
+      match find_end got 0 with
+      | Some body ->
+          String.length got - body >= content_length (String.sub got 0 body)
+      | None -> false
+    in
+    if not complete then
+      match Unix.read c chunk 0 (Bytes.length chunk) with
+      | 0 -> ()
+      | n -> go (got ^ Bytes.sub_string chunk 0 n)
+  in
+  go ""
+
 let with_http_server responses f =
   let sock = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
   Unix.setsockopt sock Unix.SO_REUSEADDR true;
@@ -129,8 +160,7 @@ let with_http_server responses f =
       List.iter
         (fun (status, ctype, body) ->
           let c, _ = Unix.accept sock in
-          let buf = Bytes.create 65536 in
-          ignore (Unix.read c buf 0 (Bytes.length buf));
+          read_request c;
           let resp =
             Printf.sprintf
               "HTTP/1.1 %d X\r\n\

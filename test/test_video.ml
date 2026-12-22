@@ -397,6 +397,12 @@ let test_multipart_parsers _ =
      in
      contains 0)
 
+let test_upload_limits_audience _ =
+  OUnit2.assert_equal ~printer:Fun.id "app.bsky.video.getUploadLimits"
+    Video.upload_limits_lxm;
+  OUnit2.assert_equal ~printer:Fun.id "did:web:video.example"
+    (Video.service_did ~host:"https://video.example/xrpc" ())
+
 let test_upload_limits_auth_skipped _ =
   skip_if
     (not Auth.has_live_credentials)
@@ -414,6 +420,7 @@ let suite =
          "test_parse_upload_limits" >:: test_parse_upload_limits;
          "test_upload_video_url" >:: test_upload_video_url;
          "test_pds_audience" >:: test_pds_audience;
+         "test_upload_limits_audience" >:: test_upload_limits_audience;
          "test_recommended_exp" >:: test_recommended_exp;
          "test_job_phase" >:: test_job_phase;
          "test_already_exists" >:: test_already_exists;

@@ -21,12 +21,11 @@ let test_get_account_invite_codes _ =
     (not Auth.has_live_credentials)
     "ATP_AUTH not configured; live Bluesky test skipped";
   let test_session = create_test_session () |> Session.refresh_session_auth in
-  let account_invite_codes =
-    Server.get_account_invite_codes test_session true false
-  in
-  Printf.printf "Account Invite Codes: %s\n" account_invite_codes;
-  OUnit2.assert_bool "Account Invite Codes is not empty"
-    (account_invite_codes <> "")
+  (* App passwords may not read invite codes. *)
+  match Server.get_account_invite_codes test_session true false with
+  | codes -> OUnit2.assert_bool "invite codes" (codes <> "")
+  | exception Atproto.Error.Error.Xrpc_error (400, { error; _ }) ->
+      OUnit2.assert_equal ~printer:Fun.id "InvalidToken" error
 
 let test_list_app_passwords _ =
   skip_if
@@ -67,18 +66,32 @@ let test_parse_account_status _ =
   OUnit2.assert_equal (Some 1) st.private_state_values
 
 let test_account_urls _ =
-  skip_if
-    (not Auth.has_live_credentials)
-    "ATP_AUTH not configured; live Bluesky test skipped";
-  let s = create_test_session () in
-  OUnit2.assert_bool "deactivate"
-    (let u = Server.deactivate_account_url s in
-     String.length u > 18
-     && String.sub u (String.length u - 18) 18 = "deactivateAccount");
-  OUnit2.assert_bool "checkAccountStatus"
-    (let u = Server.check_account_status_url s in
-     String.length u > 18
-     && String.sub u (String.length u - 18) 18 = "checkAccountStatus")
+  let s : Session.session =
+    {
+      username = "alice.test";
+      password = "x";
+      atp_host = "pds.example";
+      auth =
+        {
+          exp = 0;
+          iat = 0;
+          scope = "com.atproto.access";
+          did = "did:plc:abc123xyz0001112223333";
+          jti = None;
+          token = "t";
+          refresh_token = None;
+        };
+      did_doc = None;
+    }
+  in
+  let ends_with nsid url =
+    OUnit2.assert_bool url (String.ends_with ~suffix:("/xrpc/" ^ nsid) url)
+  in
+  ends_with "com.atproto.server.deactivateAccount"
+    (Server.deactivate_account_url s);
+  ends_with "com.atproto.server.activateAccount" (Server.activate_account_url s);
+  ends_with "com.atproto.server.checkAccountStatus"
+    (Server.check_account_status_url s)
 
 let with_public_timeout ?(seconds = 20) f =
   let old =
