@@ -29,6 +29,10 @@ substitute for `git log`.
   Upstream removed `app.bsky.unspecced.getAtmosphereTimeline` and gave
   `getAtmosphereApps` a `featured` category.
 
+- Upstream lexicon drift no longer turns CI red: the `lexicon-pin`
+  workflow tracks it in an issue. It now diffs the lexicon trees, so it
+  cannot miss changes when upstream is more than 300 files ahead.
+
 ### Deprecated
 
 - `Unspecced.get_atmosphere_timeline` (marked `@deprecated` in its
