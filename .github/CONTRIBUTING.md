@@ -41,7 +41,9 @@ locally with `make doc` (`dune build @doc`, then
 ## Checks
 
 CI jobs: `build`, `lint-doc`, `lint-fmt`, `lint-opam`, `local-pds`,
-`local-spaces`.
+`local-spaces`. The `macOS` workflow builds and tests on a Mac. It is
+separate, and merge-when-green does not wait for it, because GitHub
+cancels Mac jobs when no Mac is free. Read its log when it fails.
 Public-internet hops are the optional **PublicLive** workflow
 (`workflow_dispatch`, `ATP_PUBLIC=1`); they are not a required
 TestSuite / merge-when-green check.

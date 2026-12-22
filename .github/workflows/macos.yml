@@ -1,0 +1,64 @@
+# Build, test, and install on macOS. Separate from TestSuite because GitHub
+# cancels Mac jobs when no Mac is free, and that is not a test failure.
+
+name: macOS
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+  workflow_dispatch:
+
+# Naming bash turns on pipefail, so a failing test fails the job.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Install libzstd
+        run: .github/scripts/ci-install-libzstd.sh
+
+      - name: Use OCaml 5.5.2
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: 5.5.2
+          opam-disable-sandboxing: true
+
+      - name: Install package dependencies
+        run: opam install . --deps-only --with-test
+
+      - name: Dune Build
+        run: opam exec -- dune build -p atproto
+
+      # Offline, like the build job in TestSuite.
+      - name: Dune Test
+        run: opam exec -- dune runtest -p atproto 2>&1 | tee dune_runtest.log
+
+      - name: Upload Log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dune_runtest-macos
+          path: dune_runtest.log
+          if-no-files-found: warn
+
+      - name: Install local atproto package
+        run: opam install . --yes
+
+      # A separate project that sees only the installed package.
+      - name: Downstream installed-package smoke test
+        run: |
+          smoke="${RUNNER_TEMP}/atproto-consumer-smoke"
+          switch="$(opam var switch)"
+          cp -R test/consumer-smoke "${smoke}"
+          cd "${smoke}"
+          opam exec --switch="${switch}" -- dune build
+          opam exec --switch="${switch}" -- dune exec -- ./main.exe

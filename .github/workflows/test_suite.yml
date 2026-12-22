@@ -39,10 +39,6 @@ jobs:
           - 5.3.0
           - 5.5.2
 
-        include:
-          - os: macos-latest
-            ocaml-compiler: 5.5.2
-
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
 
