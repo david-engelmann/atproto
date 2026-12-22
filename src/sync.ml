@@ -196,9 +196,7 @@ module Sync = struct
     let query =
       Cohttp_client.create_body_from_pairs [ ("did", did); ("cid", cid) ]
     in
-    Cohttp_client.request_full `GET
-      (url ^ "?" ^ query)
-      [ Session.bearer_token_from_session s ]
+    Cohttp_client.get_following (url ^ "?" ^ query) (headers_of (Some s))
     >>= fun (status, headers, blob) ->
     Error.Error.check_response ~status blob;
     let content_type =

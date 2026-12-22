@@ -114,6 +114,14 @@ let test_feed_query_bodies _ =
        ~since:"2024-01-01T00:00:00.000Z" ~until:"2024-02-01T00:00:00.000Z"
        ~mentions:"alice.test" ~author:"bob.test" ~lang:"en" ~domain:"bsky.app"
        ~url:"https://atproto.com" ~limit:5 ~cursor:"s1" ());
+  OUnit2.assert_equal
+    [ ("hashtags", "ocaml"); ("topics", "NBA"); ("topics", "Type systems") ]
+    (Feed.search_posts_v2_body ~hashtags:[ "ocaml" ]
+       ~topics:[ "NBA"; "Type systems" ] ());
+  OUnit2.assert_equal [] (Feed.search_topics_body ());
+  OUnit2.assert_equal
+    [ ("q", "typ"); ("limit", "5") ]
+    (Feed.search_topics_body ~q:"typ" ~limit:5 ());
   OUnit2.assert_equal [] (Feed.search_posts_v2_body ());
   OUnit2.assert_equal
     [ ("query", "atproto") ]
@@ -1131,6 +1139,36 @@ let test_get_author_feed_page_live _ =
         OUnit2.assert_bool "author feed page" (List.length page.feed >= 0))
   with exn -> Public_live.skip_on_host_error "getAuthorFeed skipped: " exn
 
+let test_topics _ =
+  let page =
+    Feed.parse_search_topics
+      (`Assoc
+        [
+          ( "topics",
+            `List
+              [
+                `Assoc
+                  [
+                    ("value", `String "Type systems");
+                    ("postCount", `Int 12);
+                    ("postCountWindow", `Int 3);
+                  ];
+              ] );
+        ])
+  in
+  OUnit2.assert_equal
+    [
+      ({ value = "Type systems"; post_count = 12; post_count_window = 3 }
+        : Feed.topic_view);
+    ]
+    page.topics;
+  OUnit2.assert_equal [] (Feed.parse_search_topics (`Assoc [])).topics;
+  let topic t = Feed.extract_topic_option (`Assoc [ ("topic", t) ]) in
+  OUnit2.assert_equal (Some "NBA") (topic (`Assoc [ ("value", `String "NBA") ]));
+  OUnit2.assert_equal None (topic (`String "NBA"));
+  OUnit2.assert_equal None (topic (`Assoc []));
+  OUnit2.assert_equal None (Feed.extract_topic_option (`Assoc []))
+
 let suite =
   "suite"
   >::: [
@@ -1167,6 +1205,7 @@ let suite =
          "test_parse_post_versions" >:: test_parse_post_versions;
          "test_author_feed_filter_known_values"
          >:: test_author_feed_filter_known_values;
+         "test_topics" >:: test_topics;
          "test_get_feed_generator_live" >:: test_get_feed_generator_live;
          "test_get_post_versions_live" >:: test_get_post_versions_live;
          "test_search_posts_live" >:: test_search_posts_live;

@@ -29,6 +29,7 @@ module Draft = struct
   type draft_post = {
     text : string;
     labels : string list option;
+    topic : string option;
     embed_images : embed_image list;
     embed_gallery : embed_gallery option;
     embed_videos : embed_video list;
@@ -138,6 +139,7 @@ module Draft = struct
       text = Client.string_member json "text";
       labels =
         Label.Label.parse_self_labels (Yojson.Safe.Util.member "labels" json);
+      topic = Feed.Feed.extract_topic_option json;
       embed_images =
         List.map parse_embed_image (Client.list_member json "embedImages");
       embed_gallery =
@@ -150,6 +152,22 @@ module Draft = struct
         List.map parse_embed_external (Client.list_member json "embedExternals");
       embed_records =
         List.map parse_embed_record (Client.list_member json "embedRecords");
+    }
+
+  (** Build a [draft_post]. Prefer this to a record literal: it keeps
+      compiling when the lexicon gains an optional field. *)
+  let make_draft_post ?labels ?topic ?(embed_images = []) ?embed_gallery
+      ?(embed_videos = []) ?(embed_externals = []) ?(embed_records = []) ~text
+      () : draft_post =
+    {
+      text;
+      labels;
+      topic;
+      embed_images;
+      embed_gallery;
+      embed_videos;
+      embed_externals;
+      embed_records;
     }
 
   let parse_draft json : draft =
@@ -235,12 +253,15 @@ module Draft = struct
     | `Unknown j -> j
 
   (** Build an [app.bsky.draft.defs#draftPost] object ([text] plus optional
-      [labels] / embed-image / gallery / video / external / record fields). *)
+      [labels] / [topic] / embed-image / gallery / video / external / record fields). *)
   let draft_post_json (p : draft_post) : Yojson.Safe.t =
     let fields =
       [ ("text", `String p.text) ]
       @ (match p.labels with
         | Some xs -> [ ("labels", Label.Label.self_labels_to_json xs) ]
+        | None -> [])
+      @ (match p.topic with
+        | Some t -> [ ("topic", `Assoc [ ("value", `String t) ]) ]
         | None -> [])
       @ (match p.embed_images with
         | [] -> []
