@@ -11,8 +11,9 @@ open Embed
     1. mint a PDS-scoped service-auth token ([pds_audience] from the
        session DID document [#atproto_pds] host, else [s.atp_host];
        [lxm] = [upload_blob_lxm]; ~30 min [recommended_exp])
-    2. optionally [get_upload_limits_service] on the video host with
-       that JWT (not the PDS [at+jwt])
+    2. optionally [get_upload_limits], which mints its own token: the
+       video service wants its own DID as audience for this call
+       ([service_did] + [upload_limits_lxm])
     3. POST bytes to [upload_video], or multipart
        [start_upload] / [upload_part] / [finish_upload]
     4. poll [get_job_status] / [ensure_blob] until a blob ref is present
@@ -131,6 +132,21 @@ module Video = struct
     let exp = match exp with Some e -> e | None -> recommended_exp () in
     (Server.Server.get_service_auth s ~aud ~lxm:upload_blob_lxm ~exp ()).token
 
+  (** [lxm] for {!get_upload_limits}. *)
+  let upload_limits_lxm = "app.bsky.video.getUploadLimits"
+
+  (** DID of the video service ([did:web:video.bsky.app] by default). *)
+  let service_did ?host () : string =
+    "did:web:" ^ host_of_endpoint (video_host ?host ())
+
+  (** Mint the service-auth JWT for {!get_upload_limits_service}
+      ([service_did] + [upload_limits_lxm]). The upload token does not
+      work there: its audience is the PDS. *)
+  let mint_upload_limits_token ?host (s : Session.session) : string =
+    (Server.Server.get_service_auth s ~aud:(service_did ?host ())
+       ~lxm:upload_limits_lxm ())
+      .token
+
   (** Query pairs for [app.bsky.video.getJobStatus]. [get_job_status]
       shares this. *)
   let get_job_status_body ~job_id () : (string * string) list =
@@ -241,18 +257,18 @@ module Video = struct
     |> parse_job_status_response
 
   (** Daily upload limits via [app.bsky.video.getUploadLimits] on the
-      video host with a service-auth [token] (same JWT as
-      [upload_video]). Not the PDS [at+jwt]. *)
+      video host with a service-auth [token] from
+      [mint_upload_limits_token]. *)
   let get_upload_limits_service ?host ~token () : upload_limits =
     Client.get_json ~host:(video_host ?host ()) ~bearer:token
       "app.bsky.video.getUploadLimits" []
     |> parse_upload_limits
 
   (** Daily upload limits on the hosted video service. Mints
-      [mint_upload_token] unless [token] is given. *)
+      [mint_upload_limits_token] unless [token] is given. *)
   let get_upload_limits ?host ?token (s : Session.session) : upload_limits =
     let token =
-      match token with Some t -> t | None -> mint_upload_token s ()
+      match token with Some t -> t | None -> mint_upload_limits_token ?host s
     in
     get_upload_limits_service ?host ~token ()
 
