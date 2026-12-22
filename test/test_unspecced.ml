@@ -1090,6 +1090,77 @@ let test_search_posts_skeleton_live _ =
   with exn ->
     Public_live.skip_on_host_error "searchPostsSkeleton skipped: " exn
 
+let test_atmosphere_recommendations _ =
+  OUnit2.assert_equal
+    [ ("kind", "articles") ]
+    (Unspecced.get_atmosphere_recommendations_of_kind_body ~kind:"articles" ());
+  OUnit2.assert_equal
+    [ ("kind", "galleries"); ("limit", "5"); ("langs", "ja") ]
+    (Unspecced.get_atmosphere_recommendations_of_kind_body ~kind:"galleries"
+       ~limit:5 ~langs:[ "ja" ] ());
+  let feed = "at://did:plc:recs/app.bsky.feed.generator/articles" in
+  let r =
+    Unspecced.parse_atmosphere_recommended_activity
+      (`Assoc
+        [
+          ( "items",
+            `List
+              [
+                `Assoc
+                  [ ("view", article_view); ("feedContext", `String "ctx") ];
+              ] );
+          ("recIdStr", `String "rec-1");
+          ("feedUri", `String feed);
+          ("feedDid", `String "did:web:recs.example");
+        ])
+  in
+  OUnit2.assert_equal 1 (List.length r.items);
+  OUnit2.assert_equal (Some "rec-1") r.rec_id_str;
+  OUnit2.assert_equal (Some feed) r.feed_uri;
+  OUnit2.assert_equal (Some "did:web:recs.example") r.feed_did;
+  (* Older AppViews send no feedback destination. *)
+  let old =
+    Unspecced.parse_atmosphere_recommended_activity
+      (`Assoc [ ("items", `List []); ("recIdStr", `String "rec-0") ])
+  in
+  OUnit2.assert_equal None old.feed_uri;
+  OUnit2.assert_equal None old.feed_did;
+  let pubs =
+    Unspecced.parse_atmosphere_skeleton ~field:"publications"
+      (`Assoc
+        [
+          ( "publications",
+            `List [ `Assoc [ ("uri", `String "at://did:plc:writer/p/1") ] ] );
+          ("recIdStr", `String "rec-2");
+        ])
+  in
+  OUnit2.assert_equal
+    [ "at://did:plc:writer/p/1" ]
+    (List.map
+       (fun (i : Unspecced.atmosphere_skeleton_item) -> i.uri)
+       pubs.items);
+  OUnit2.assert_equal (Some "rec-2") pubs.rec_id_str
+
+let test_suggestion_rec_ids _ =
+  let rec_id = ("recIdStr", `String "snow-1") in
+  OUnit2.assert_equal (Some "snow-1")
+    (Unspecced.parse_suggested_feeds (`Assoc [ ("feeds", `List []); rec_id ]))
+      .rec_id_str;
+  OUnit2.assert_equal (Some "snow-1")
+    (Unspecced.parse_suggested_starter_packs
+       (`Assoc [ ("starterPacks", `List []); rec_id ]))
+      .rec_id_str;
+  let skel =
+    Unspecced.parse_uri_list
+      (`Assoc [ ("feeds", `List [ `String "at://f" ]); rec_id ])
+      "feeds"
+  in
+  OUnit2.assert_equal [ "at://f" ] skel.uris;
+  OUnit2.assert_equal (Some "snow-1") skel.rec_id_str;
+  OUnit2.assert_equal None
+    (Unspecced.parse_suggested_feeds (`Assoc [ ("feeds", `List []) ]))
+      .rec_id_str
+
 let suite =
   "unspecced"
   >::: [
@@ -1112,6 +1183,8 @@ let suite =
          "test_parse_atmosphere_timeline" >:: test_parse_atmosphere_timeline;
          "test_parse_atmosphere_timeline_v2"
          >:: test_parse_atmosphere_timeline_v2;
+         "test_atmosphere_recommendations" >:: test_atmosphere_recommendations;
+         "test_suggestion_rec_ids" >:: test_suggestion_rec_ids;
          "test_popular_live" >:: test_popular_live;
          "test_get_post_thread_v2_live" >:: test_get_post_thread_v2_live;
          "test_search_posts_skeleton_live" >:: test_search_posts_skeleton_live;

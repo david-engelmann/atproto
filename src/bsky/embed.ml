@@ -348,6 +348,11 @@ module Embed = struct
     | `JoinLinkView of join_link_view_embed
     | `Unknown of Yojson.Safe.t ]
 
+  type embed_validation_error = { code : string; message : string }
+  (** [app.bsky.embed.getEmbedExternalView#validationError]. Known codes:
+      ["UnsupportedRecordType"], ["RecordUnavailable"], ["UrlMismatch"],
+      ["UntrustedDestination"]; upstream may add more. *)
+
   type embed_external_view = {
     view : ext_view_embed option;
     data : ext_view_data option;
@@ -355,11 +360,13 @@ module Embed = struct
     associated_records : Yojson.Safe.t list;
     unverified_associated_refs : strong_ref list;
     unverified_associated_records : Yojson.Safe.t list;
+    validation_errors : embed_validation_error list;
   }
   (** [app.bsky.embed.getEmbedExternalView] output. [view] is the legacy
       Standard.site view; [data] is preferred. The [unverified_*] lists are
-      only set when URL validation failed and must not be written to a
-      post. *)
+      only set when validation failed and must not be written to a post;
+      [validation_errors] says why it failed. These are not XRPC errors:
+      the call itself succeeded. *)
 
   let string_member json field =
     match Yojson.Safe.Util.member field json with `String s -> s | _ -> ""
@@ -1442,6 +1449,9 @@ module Embed = struct
     | `NamedView { original; _ } -> original
     | `Unknown json -> json
 
+  let parse_validation_error json : embed_validation_error =
+    { code = string_member json "code"; message = string_member json "message" }
+
   let parse_embed_external_view json : embed_external_view =
     let open Yojson.Safe.Util in
     let refs field =
@@ -1462,6 +1472,8 @@ module Embed = struct
       associated_records = records "associatedRecords";
       unverified_associated_refs = refs "unverifiedAssociatedRefs";
       unverified_associated_records = records "unverifiedAssociatedRecords";
+      validation_errors =
+        List.map parse_validation_error (records "validationErrors");
     }
 
   (** Query-string pairs for [app.bsky.embed.getEmbedExternalView]: required

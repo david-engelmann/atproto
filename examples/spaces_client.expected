@@ -1,0 +1,7 @@
+1. scope     atproto space:com.example.forum?authority=did:plc:alice22222222222222222222&skey=general&action=read
+2. open      space credential held, notifications registered
+3. read      "Welcome to the forum" (MAC and CID verified)
+4. tampered  refused with Verification_error
+5. new key   "Welcome to the forum" after 2 requests
+6. copy      1 record(s) at rev 3lbcq3p7ad22a
+   notified  "Second post", now at rev 3lbcq3p7ad22b

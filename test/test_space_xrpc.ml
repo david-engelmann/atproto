@@ -311,6 +311,7 @@ type fake = {
   mutable kem_missing : bool;  (** cached document has no KEM key *)
   mutable kem_refreshes : int;
   mutable ops_cursor_loop : bool;
+  mutable notify : Yojson.Safe.t;  (** [notify] of the last authorization *)
   mutable policy : Yojson.Safe.t;
 }
 
@@ -324,6 +325,7 @@ let fake =
     kem_missing = false;
     kem_refreshes = 0;
     ops_cursor_loop = false;
+    notify = `Null;
     policy = `Null;
   }
 
@@ -336,6 +338,7 @@ let reset () =
   fake.kem_missing <- false;
   fake.kem_refreshes <- 0;
   fake.ops_cursor_loop <- false;
+  fake.notify <- `Null;
   alice_records := [ first ]
 
 let json ?(status = 200) ?(headers = []) j =
@@ -416,6 +419,7 @@ let transport ~meth ~url ~headers ~body =
         let s k = Yojson.Safe.Util.(to_string (member k b)) in
         assert_equal ~printer:pp space (s "space");
         assert_equal ~printer:pp "delegation-token" (s "delegationToken");
+        fake.notify <- Yojson.Safe.Util.member "notify" b;
         let cred =
           Space_credential.sign_credential ~sign:(`P256 space_priv)
             ~iss:space_did ~sub:space ~key_id:(s "credentialKey") ()
@@ -532,12 +536,12 @@ let transport ~meth ~url ~headers ~body =
       { Space_xrpc.status = 200; headers = commit_mac headers c; body = star }
   | Some "alice.example", "GET", "com.atproto.space.listRepoOps" ->
       ignore (check_alice_auth headers);
-      assert_equal ~printer:pp rev1 (q "since");
+      let since = q "since" in
       let c = alice_commit () in
       let ops =
         List.filter_map
           (fun (col, k, v) ->
-            if k <= rev1 then None
+            if k <= since then None
             else
               Some
                 (`Assoc
@@ -758,6 +762,81 @@ let test_pull_repo _ =
   | Snapshot s -> assert_equal ~printer:pp rev2 s.commit.rev
   | _ -> assert_failure "expected a snapshot fallback"
 
+(* What a syncer does with notifications: register, then treat each
+   [notifySpaceUpdate] as a hint to pull from the head it holds. *)
+let test_notified_sync _ =
+  reset ();
+  let asked = ref [] in
+  let r =
+    Space_xrpc.open_reader ~transport ~resolver
+      ~delegation_token:(fun _ -> Some "delegation-token")
+      ~notify:(fun space_ref ->
+        asked := space_ref :: !asked;
+        Some { endpoint = "https://sync.example/xrpc"; token = "secret" })
+      space
+  in
+  let registration =
+    `Assoc
+      [
+        ("endpoint", `String "https://sync.example/xrpc");
+        ("token", `String "secret");
+      ]
+  in
+  ignore (Space_xrpc.authorize r);
+  assert_equal [ space ] !asked;
+  assert_equal ~printer:js registration fake.notify;
+  (* every renewal registers again *)
+  fake.notify <- `Null;
+  ignore (Space_xrpc.authorize ~renew:true r);
+  assert_equal ~printer:js registration fake.notify;
+  let held = (Space_xrpc.repo_snapshot r ~repo:alice).head in
+  alice_records := [ first; second ];
+  let n =
+    Space_xrpc.parse_notify_space_update
+      (`Assoc
+        [
+          ("space", `String space);
+          ("token", `String "secret");
+          ("update", repo_write alice);
+        ])
+  in
+  let lookup _ rkey =
+    if rkey = rev1 then Some (cid_of (post "hello")) else None
+  in
+  let pull head =
+    match Space_xrpc.pull_repo r ~repo:alice ~head ~lookup () with
+    | Changes ch -> ch
+    | _ -> assert_failure "expected changes"
+  in
+  fake.calls <- [];
+  (match n.update with
+  | Writer (Repo_write w) -> (
+      let ch = pull held in
+      assert_equal [ rev2 ]
+        (List.map (fun (c : Space_sync.change) -> c.rkey) ch.changes);
+      (* the pull ends where the notification said the repo is *)
+      assert_equal ~printer:pp w.repo_rev ch.head.rev;
+      assert_equal ~printer:String.escaped w.data ch.commit.data;
+      (* the same notification again: nothing new, no full copy *)
+      let known _ rkey =
+        List.assoc_opt rkey
+          [ (rev1, cid_of (post "hello")); (rev2, cid_of (post "second")) ]
+      in
+      let again =
+        Space_xrpc.pull_repo r ~repo:alice ~head:ch.head ~lookup:known ()
+      in
+      match again with
+      | Changes { changes = []; head; _ } ->
+          assert_equal ~printer:pp rev2 head.rev
+      | _ -> assert_failure "expected no changes")
+  | _ -> assert_failure "expected a repo write");
+  assert_equal 0 (count "alice.example com.atproto.space.getRepo")
+
+let test_reader_without_notify _ =
+  let r = reader () in
+  ignore (Space_xrpc.authorize r);
+  assert_equal ~printer:js `Null fake.notify
+
 let test_update_policy _ =
   reset ();
   fake.policy <- Space_xrpc.memberspace_policy ~public_read:false ();
@@ -816,6 +895,8 @@ let suite =
          "test_kem_key_refresh" >:: test_kem_key_refresh;
          "test_client_own_repo" >:: test_client_own_repo;
          "test_pull_repo" >:: test_pull_repo;
+         "test_notified_sync" >:: test_notified_sync;
+         "test_reader_without_notify" >:: test_reader_without_notify;
          "test_update_policy" >:: test_update_policy;
          "test_xrpc_error" >:: test_xrpc_error;
        ]

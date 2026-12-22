@@ -22,7 +22,7 @@ let test_post_builder _ =
   in
   let json =
     Records.post ~text:"#atproto quote" ~created_at:"2024-01-01T00:00:00.000Z"
-      ~langs:[ "en" ] ~facets ~embed ~tags:[ "dev" ]
+      ~langs:[ "en" ] ~facets ~embed ~tags:[ "dev" ] ~topic:"Type systems"
       ~self_labels:[ "graphic-media" ] ()
   in
   let open Yojson.Safe.Util in
@@ -34,6 +34,13 @@ let test_post_builder _ =
     ~printer:(fun x -> x)
     "app.bsky.embed.record"
     (json |> member "embed" |> member "$type" |> to_string);
+  OUnit2.assert_equal
+    (`Assoc [ ("value", `String "Type systems") ])
+    (json |> member "topic");
+  OUnit2.assert_equal (Some "Type systems")
+    (Atproto.Feed.Feed.parse_post_record json).topic;
+  OUnit2.assert_equal (Some "Type systems")
+    (Atproto.Repo.Repo.parse_post_record json).topic;
   OUnit2.assert_equal
     ~printer:(fun x -> x)
     "graphic-media"

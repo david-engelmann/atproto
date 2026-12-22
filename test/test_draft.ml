@@ -90,6 +90,7 @@ let test_parse_and_build _ =
           {
             text = "hi";
             labels = None;
+            topic = None;
             embed_images = [];
             embed_gallery = None;
             embed_videos = [];
@@ -320,6 +321,22 @@ let test_draft_typed_body_roundtrip _ =
         (List.exists (fun (k, _) -> k = "posts") fields)
   | _ -> OUnit2.assert_failure "expected raw create_draft_body unchanged"
 
+(* Updating a draft sends the whole post back, so a topic must survive
+   parse and encode. *)
+let test_draft_topic_roundtrip _ =
+  let post = Draft.make_draft_post ~text:"hi" ~topic:"Type systems" () in
+  OUnit2.assert_equal
+    (`Assoc
+      [
+        ("text", `String "hi");
+        ("topic", `Assoc [ ("value", `String "Type systems") ]);
+      ])
+    (Draft.draft_post_json post);
+  OUnit2.assert_equal post (Draft.parse_draft_post (Draft.draft_post_json post));
+  OUnit2.assert_equal
+    (`Assoc [ ("text", `String "hi") ])
+    (Draft.draft_post_json (Draft.make_draft_post ~text:"hi" ()))
+
 let test_get_drafts_auth_skipped _ =
   skip_if
     (not Auth.has_live_credentials)
@@ -336,6 +353,7 @@ let suite =
   >::: [
          "test_parse_and_build" >:: test_parse_and_build;
          "test_draft_typed_body_roundtrip" >:: test_draft_typed_body_roundtrip;
+         "test_draft_topic_roundtrip" >:: test_draft_topic_roundtrip;
          "test_get_drafts_auth_skipped" >:: test_get_drafts_auth_skipped;
        ]
 
