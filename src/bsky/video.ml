@@ -268,9 +268,7 @@ module Video = struct
       [mint_upload_limits_token] unless [token] is given. *)
   let get_upload_limits ?host ?token (s : Session.session) : upload_limits =
     let token =
-      match token with
-      | Some t -> t
-      | None -> mint_upload_limits_token ?host s
+      match token with Some t -> t | None -> mint_upload_limits_token ?host s
     in
     get_upload_limits_service ?host ~token ()
 

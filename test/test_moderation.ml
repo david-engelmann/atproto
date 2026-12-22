@@ -84,8 +84,6 @@ let test_parse_report_response _ =
     ~printer:(fun x -> x)
     "did:plc:abc123xyz0001112223333" r.reported_by
 
-
-
 let suite =
   "suite"
   >::: [
