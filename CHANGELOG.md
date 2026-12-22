@@ -16,9 +16,10 @@ substitute for `git log`.
 
 ## [2.2.0] - 2026-12-22
 
-The package now installs on macOS, `getBlob` and the video upload limits
-work against Bluesky's servers, and the bindings match Bluesky's current
-lexicons. Two examples run offline, with no account.
+The package now installs on macOS and on OCaml 5.4 and later, with fewer
+dependencies. `getBlob` and the video upload limits work against Bluesky's
+servers, and the bindings match Bluesky's current lexicons. Two examples
+run offline, with no account.
 
 **Upgrading from 2.1.0:** existing function calls still compile. Some
 records gained fields, listed under Changed, so code that builds those
@@ -68,6 +69,10 @@ calls waits for a major release.
   workflow tracks it in an issue. It now diffs the lexicon trees, so it
   cannot miss changes when upstream is more than 300 files ahead.
 
+- Fewer dependencies: `core`, `async`, `ppx_jane`, `cohttp-async`,
+  `httpaf`, and `httpaf-lwt-unix` are gone. Nothing used them. A project
+  that relied on `atproto` to install them must now list them itself.
+
 ### Deprecated
 
 - `Contact.send_notification`, `Contact.send_notification_service`, and
@@ -79,6 +84,8 @@ calls waits for a major release.
 
 ### Fixed
 
+- The package installs on OCaml 5.4 and later. Only an unused dependency
+  kept it below 5.4.
 - The package installs on macOS. `zstandard`, which is Linux-only on
   opam, is replaced by [`zstd`](https://opam.ocaml.org/packages/zstd/),
   a binding to the same libzstd. CI now builds and tests on macOS. The

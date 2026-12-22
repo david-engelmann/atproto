@@ -6,29 +6,23 @@
  (flags
   (:standard -w +33 -warn-error +33))
  (libraries
-  async
-  core
   uri
   yojson
   ptime
   cohttp
   cohttp-lwt-unix
-  cohttp-async
   h2
-  httpaf
-  httpaf-lwt-unix
   h2-lwt-unix
   ssl
   jose
   lwt_ssl
   lwt
+  unix
   digestif
   mirage-crypto-ec
   mirage-crypto-rng.unix
   zarith
   zstd)
- (preprocess
-  (pps ppx_jane))
  (modules
   Admin
   Ageassurance

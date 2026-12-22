@@ -2,10 +2,9 @@
 
 ## Supported Versions
 
-**2.2.0** is the current release (OCaml **>= 4.14.1** and **< 5.4**;
-CI tests **4.14.1** and **5.3.0**). Jane Street packages resolve to
-v0.16 on 4.14 and v0.17 on 5.1–5.3. Earlier releases (**2.1.0**,
-**2.0.0**, **1.0.2**) get no fixes; upgrade to 2.2.0. This library does not host a PDS,
+**2.2.0** is the current release (OCaml **>= 4.14.1**; CI tests **4.14.1**,
+**5.3.0** and **5.5.2**). Earlier releases (**2.1.0**, **2.0.0**,
+**1.0.2**) get no fixes; upgrade to 2.2.0. This library does not host a PDS,
 chat service, video transcoder, Tap, SMS gateway, or push backend.
 
 ## Fixed in 2.0.0: secp256k1 randomness

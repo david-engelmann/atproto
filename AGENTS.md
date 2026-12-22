@@ -5,8 +5,8 @@ This repository is an OCaml **client and protocol library** for the [AT Protocol
 ## Install and call
 
 - Package: `atproto`. Dune: `(libraries atproto)`.
-- Install from opam with `opam update && opam install atproto`. The current release is **2.2.0** (macOS needs 2.2.0 or later). Pin the GitHub repo or a local clone for an unreleased tip.
-- OCaml `>= 4.14.1` and `< 5.4`. System **libzstd** is required (Jetstream dict-zstd).
+- Install from opam with `opam update && opam install atproto`. The current release is **2.2.0** (macOS and OCaml 5.4 or later need it). Pin the GitHub repo or a local clone for an unreleased tip.
+- OCaml `>= 4.14.1`. System **libzstd** is required (Jetstream dict-zstd).
 - Public live tests skip unless `ATP_PUBLIC=1`. Default `opam install -t` / `@runtest` is offline. Credential hops stay on `ATP_AUTH`. Local TestNetwork: `ATP_LOCAL_PDS=1` or `ATP_HOST` on localhost selects those tests; `ATP_REQUIRE_LOCAL_PDS=1` makes a down stack fail instead of skip.
 - Public, unauthenticated starting point (needs the **public network**; `ATP_PUBLIC` only gates *tests*, not this example):
 

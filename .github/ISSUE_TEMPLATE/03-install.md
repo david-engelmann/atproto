@@ -9,7 +9,7 @@ labels: ""
 `opam install atproto`, `opam pin`, `opam install . --deps-only`, or `dune build -p atproto`.
 
 **Environment**
-- OCaml version (must be `>= 4.14.1` and `< 5.4`; CI is 4.14.1 and 5.3.0):
+- OCaml version (must be `>= 4.14.1`; CI is 4.14.1, 5.3.0 and 5.5.2):
 - opam version / switch:
 - OS:
 - System libzstd (opam `zstd` / Jetstream dict-zstd; Ubuntu/Debian `libzstd-dev`, macOS Homebrew `zstd`):
@@ -17,7 +17,7 @@ labels: ""
 **Command and output**
 Paste the command and the error.
 
-**2.2.0** is the current release (macOS needs 2.2.0 or later). Install with:
+**2.2.0** is the current release (macOS and OCaml 5.4 or later need it). Install with:
 
 ```shell
 opam update
