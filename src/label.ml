@@ -286,10 +286,13 @@ module Label = struct
 
   (** Query labels matching [uri_patterns] via [com.atproto.label.queryLabels].
       Each pattern may be a full AT URI or a prefix ending in [*]. Returns
-      the raw JSON body. *)
-  let query_labels (s : Session.session) (uri_patterns : string list) : string =
+      the raw JSON body. [sources] are labeler DIDs. Bluesky's AppView
+      refuses a query without [sources] or with a [*] pattern; a labeler's
+      own host may take both. *)
+  let query_labels ?sources (s : Session.session) (uri_patterns : string list) :
+      string =
     Client.Client.get_json ~session:s "com.atproto.label.queryLabels"
-      (query_labels_body ~uri_patterns ())
+      (query_labels_body ~uri_patterns ?sources ())
     |> Yojson.Safe.to_string
 
   (** Parsed [com.atproto.label.queryLabels] for [uri_patterns]. Optional

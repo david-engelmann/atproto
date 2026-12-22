@@ -12,11 +12,9 @@ let test_get_blocks _ =
     (not Auth.has_live_credentials)
     "ATP_AUTH not configured; live Bluesky test skipped";
   let test_session = create_test_session () |> Session.refresh_session_auth in
-  let blocks =
-    Lwt_main.run
-      (Sync.get_blocks test_session "did:plc:xov3uvxfd4to6ev3ak5g5uxk"
-         [ "bafkreieva64qpnxs7zmwc6ezo7hatq4d22ot7wqlj4hi24zimjqzoye4wq" ])
-  in
+  let did = test_session.auth.did in
+  let head = Sync.get_latest_commit ~session:test_session did in
+  let blocks = Lwt_main.run (Sync.get_blocks test_session did [ head.cid ]) in
   OUnit2.assert_bool "Blocks is not empty" (blocks <> "")
 
 let suite = "suite" >::: [ "test_get_blocks" >:: test_get_blocks ]

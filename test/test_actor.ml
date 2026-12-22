@@ -62,7 +62,9 @@ let test_get_suggestions _ =
     "ATP_AUTH not configured; live Bluesky test skipped";
   let test_session = create_test_session () |> Session.refresh_session_auth in
   let suggestions = Actor.get_suggestions test_session 5 in
-  OUnit2.assert_equal ~printer:string_of_int (List.length suggestions) 5
+  let n = List.length suggestions in
+  (* The limit is an upper bound. *)
+  OUnit2.assert_bool (string_of_int n) (n > 0 && n <= 5)
 
 let test_search_actors _ =
   skip_if
