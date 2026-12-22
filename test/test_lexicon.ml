@@ -317,7 +317,8 @@ let test_union_codegen_and_official_bundle _ =
                   (Yojson.Safe.from_string
                      (List.assoc nsid Lexicon.official_lexicons))
               in
-              OUnit2.assert_bool (nsid ^ " grants searchTopics")
+              OUnit2.assert_bool
+                (nsid ^ " grants searchTopics")
                 (List.exists
                    (fun (p : Lexicon.permission) ->
                      p.resource = "rpc"

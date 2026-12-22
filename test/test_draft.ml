@@ -332,8 +332,7 @@ let test_draft_topic_roundtrip _ =
         ("topic", `Assoc [ ("value", `String "Type systems") ]);
       ])
     (Draft.draft_post_json post);
-  OUnit2.assert_equal post
-    (Draft.parse_draft_post (Draft.draft_post_json post));
+  OUnit2.assert_equal post (Draft.parse_draft_post (Draft.draft_post_json post));
   OUnit2.assert_equal
     (`Assoc [ ("text", `String "hi") ])
     (Draft.draft_post_json (Draft.make_draft_post ~text:"hi" ()))

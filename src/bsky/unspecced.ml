@@ -1450,8 +1450,7 @@ module Unspecced = struct
       optional [limit], repeated [langs]. *)
   let get_atmosphere_recommendations_of_kind_body ~kind ?limit ?(langs = []) ()
       : (string * string) list =
-    ("kind", kind)
-    :: get_atmosphere_recommended_activity_body ?limit ~langs ()
+    ("kind", kind) :: get_atmosphere_recommended_activity_body ?limit ~langs ()
 
   (** Query-string pairs for [app.bsky.unspecced.getAtmosphereRecordView].
       Required [uri], optional [cid] (pins the exact record version). *)

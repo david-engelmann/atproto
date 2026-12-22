@@ -1164,8 +1164,7 @@ let test_topics _ =
     page.topics;
   OUnit2.assert_equal [] (Feed.parse_search_topics (`Assoc [])).topics;
   let topic t = Feed.extract_topic_option (`Assoc [ ("topic", t) ]) in
-  OUnit2.assert_equal (Some "NBA")
-    (topic (`Assoc [ ("value", `String "NBA") ]));
+  OUnit2.assert_equal (Some "NBA") (topic (`Assoc [ ("value", `String "NBA") ]));
   OUnit2.assert_equal None (topic (`String "NBA"));
   OUnit2.assert_equal None (topic (`Assoc []));
   OUnit2.assert_equal None (Feed.extract_topic_option (`Assoc []))
