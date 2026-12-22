@@ -16,8 +16,7 @@ let test_query_labels _ =
   let labels =
     Label.query_labels
       ~sources:[ "did:plc:ar7c4by46qjdydhdevvrndac" ]
-      test_session
-      [ test_session.auth.did ]
+      test_session [ test_session.auth.did ]
   in
   OUnit2.assert_bool "Query Labels is not empty" (labels <> "")
 

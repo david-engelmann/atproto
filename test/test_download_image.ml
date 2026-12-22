@@ -34,8 +34,7 @@ let test_download_image_error _ =
   match
     Lwt_main.run
       (Sync.download_image test_session test_session.auth.did
-         "bafkreieva64qpnxs7zmwc6ezo7hatq4d22ot7wqlj4hi24zimjqzoye4wq"
-         "unused")
+         "bafkreieva64qpnxs7zmwc6ezo7hatq4d22ot7wqlj4hi24zimjqzoye4wq" "unused")
   with
   | () -> OUnit2.assert_failure "a missing blob should raise"
   | exception Atproto.Error.Error.Xrpc_error (400, _) -> ()
