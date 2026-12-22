@@ -15,6 +15,12 @@ substitute for `git log`.
 
 ## [Unreleased]
 
+### Added
+
+- `Cohttp_client.timeout` (or `ATP_HTTP_TIMEOUT`): a limit in seconds for
+  XRPC requests, which could wait forever on a stalled server. Off by
+  default; past it, the call raises `Cohttp_client.Timeout`.
+
 ### Changed
 
 - Lexicon pin: bluesky-social/bsky `cfaf2d9b` → `fa940b21` (429 NSIDs).

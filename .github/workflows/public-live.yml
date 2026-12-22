@@ -30,6 +30,7 @@ jobs:
     timeout-minutes: 45
     env:
       ATP_PUBLIC: "1"
+      ATP_HTTP_TIMEOUT: "60"
       ATP_AUTH: ${{ secrets.ATP_AUTH }}
       ATP_HOST: ${{ secrets.ATP_HOST }}
 
