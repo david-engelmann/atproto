@@ -63,6 +63,10 @@ substitute for `git log`.
 
 ### Fixed
 
+- The package installs on macOS. `zstandard`, which is Linux-only on
+  opam, is replaced by [`zstd`](https://opam.ocaml.org/packages/zstd/),
+  a binding to the same libzstd. CI now builds and tests on macOS. The
+  `Jetstream` API is unchanged.
 - `Video.get_upload_limits` was refused with HTTP 401: it sent the upload
   token, whose audience is the PDS. It now mints a token for the video
   service (`Video.mint_upload_limits_token`, `Video.service_did`).

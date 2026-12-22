@@ -48,7 +48,7 @@ On the same day an unauthenticated `Feed.search_posts` call to `public.api.bsky.
 
 ## Reproduce
 
-Linux is required because the `zstandard` dependency is Linux-only. From a clone of this repository with libzstd installed:
+The runs above were on Linux. From a clone of this repository with libzstd installed:
 
 ```shell
 opam install . --deps-only --with-test
