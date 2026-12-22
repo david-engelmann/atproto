@@ -27,6 +27,9 @@ substitute for `git log`.
   `get_onboarding_suggested_starter_packs_page`: the same starter packs
   with the `rec_id_str` that recommendation events need.
 - `Draft.make_draft_post`: builds a draft post without a record literal.
+- `Cohttp_client.timeout` (or `ATP_HTTP_TIMEOUT`): a limit in seconds for
+  XRPC requests, which could wait forever on a stalled server. Off by
+  default; past it, the call raises `Cohttp_client.Timeout`.
 
 ### Changed
 
@@ -64,6 +67,10 @@ substitute for `git log`.
   token, whose audience is the PDS. It now mints a token for the video
   service (`Video.mint_upload_limits_token`, `Video.service_did`).
 - `Label.query_labels` takes `?sources`, which Bluesky's AppView requires.
+- `Sync.get_blob` and `Sync.download_image` work with Bluesky's servers,
+  which answer with a redirect to blob storage. The redirect text used to
+  be returned as the blob. XRPC GETs follow up to five redirects, and drop
+  the session token when one leaves the host.
 - `Sync.download_image` raises on an HTTP error. It used to return without
   writing a file. It also makes one request instead of two.
 - CI fails when a test fails. The test and lexicon coverage steps were

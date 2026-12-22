@@ -158,6 +158,7 @@ Create a `.env` (see `sample.env`) when you need a session or a non-default host
 | `ATP_AUTH` | `EmailAddress:AppPassword`, use an [App Password](https://bsky.app/settings/app-passwords) |
 | `ATP_HOST` | PDS / entryway host **without** a scheme (`bsky.social`; `localhost:2583` locally) |
 | `ATP_SCHEME` | `https` (default) or `http` for a local stack without TLS |
+| `ATP_HTTP_TIMEOUT` | Seconds an XRPC request may take before `Cohttp_client.Timeout`. Unset means no limit. In code: `Cohttp_client.timeout := Some 30.` |
 | `ATP_PUBLIC` | Set `1` / `true` / `yes` / `on` to run unauthenticated public-network tests. Leave unset so `with-test` stays offline. |
 
 Optional hosts (all without a scheme): `ATP_APPVIEW_HOST` (default `public.api.bsky.app`), `ATP_APPVIEW_DID` (default `did:web:api.bsky.app`), `ATP_OZONE_HOST` (default `localhost:2587`) / `ATP_OZONE_DID`, `ATP_CHAT_HOST` / `ATP_CHAT_DID`, `ATP_VIDEO_HOST`. Local extras: `ATP_AUTH_BOB`, `ATP_AUTH_OZONE`, `PLC_ORIGIN`, `BASE_ENDPOINT` (default `xrpc`). `sample.env` has the full list.
