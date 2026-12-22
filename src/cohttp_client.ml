@@ -3,9 +3,41 @@ open Cohttp_lwt_unix
 
 (** Cohttp Lwt helpers shared by session, identity, and XRPC clients. *)
 module Cohttp_client = struct
+  exception Timeout of string
+  (** The request took longer than {!timeout}. Carries the URL without its
+      query. *)
+
+  (** Seconds a request may take, from connecting to the last byte of the
+      response. [None], the default, waits for as long as the server does.
+      The first value comes from [ATP_HTTP_TIMEOUT]. Applies to every
+      XRPC call that goes through this module (not to the firehose,
+      Jetstream, or {!Http_client}, which has its own). Leave room for
+      large downloads and uploads. *)
+  let timeout : float option ref =
+    ref
+      (match
+         Option.bind (Sys.getenv_opt "ATP_HTTP_TIMEOUT") (fun s ->
+             float_of_string_opt (String.trim s))
+       with
+      | Some seconds when seconds > 0. -> Some seconds
+      | _ -> None)
+
+  (** Run a request to [url] within {!timeout}. *)
+  let limited (url : string) (request : unit -> 'a Lwt.t) : 'a Lwt.t =
+    match !timeout with
+    | None -> request ()
+    | Some seconds ->
+        Lwt.catch
+          (fun () -> Lwt_unix.with_timeout seconds request)
+          (function
+            | Lwt_unix.Timeout ->
+                Lwt.fail (Timeout (List.hd (String.split_on_char '?' url)))
+            | exn -> Lwt.fail exn)
+
   (** GET [url] and return the response body (prints status/headers). *)
   let get_body url =
     let open Lwt.Infix in
+    limited url @@ fun () ->
     Cohttp_lwt_unix.Client.get (Uri.of_string url) >>= fun (resp, body) ->
     let code = resp |> Response.status |> Code.code_of_status in
     Printf.printf "Response code: %d\n" code;
@@ -89,6 +121,7 @@ module Cohttp_client = struct
   (** POST JSON [data] to [url]. *)
   let post_data (url : string) data =
     let open Lwt.Infix in
+    limited url @@ fun () ->
     let headers =
       Header.init () |> fun h -> Header.add h "Content-Type" "application/json"
     in
@@ -105,6 +138,7 @@ module Cohttp_client = struct
   (** POST [data] to [url] with [headers]. *)
   let post_data_with_headers (url : string) data headers =
     let open Lwt.Infix in
+    limited url @@ fun () ->
     let body = Cohttp_lwt.Body.of_string data in
     Cohttp_lwt_unix.Client.post ~headers ~body (Uri.of_string url)
     >>= fun (_, body) ->
@@ -118,6 +152,7 @@ module Cohttp_client = struct
   (** GET [url?body] with [headers]; return the body string. *)
   let get_request_with_body_and_headers (url : string) body headers =
     let open Lwt.Infix in
+    limited url @@ fun () ->
     let url_with_body = url ^ "?" ^ body in
     Cohttp_lwt_unix.Client.get ~headers (Uri.of_string url_with_body)
     >>= fun (_, body) ->
@@ -131,6 +166,7 @@ module Cohttp_client = struct
   (** GET [url?body] with [headers]; concatenate the body as bytes. *)
   let get_bytes_request_with_body_and_headers (url : string) body headers =
     let open Lwt.Infix in
+    limited url @@ fun () ->
     let url_with_body = url ^ "?" ^ body in
     Cohttp_lwt_unix.Client.get ~headers (Uri.of_string url_with_body)
     >>= fun (_, body) ->
@@ -140,6 +176,7 @@ module Cohttp_client = struct
   (** GET [url] with [headers]; return the body string. *)
   let get_request_with_headers (url : string) headers =
     let open Lwt.Infix in
+    limited url @@ fun () ->
     Cohttp_lwt_unix.Client.get ~headers (Uri.of_string url) >>= fun (_, body) ->
     (*let _ = resp |> Response.status |> Code.code_of_status in*)
     (*Printf.printf "Response Code: %d\n" code;*)
@@ -151,6 +188,7 @@ module Cohttp_client = struct
   (** GET [url] with [headers]; return [(status, body)]. *)
   let get_with_status (url : string) headers : (int * string) Lwt.t =
     let open Lwt.Infix in
+    limited url @@ fun () ->
     Cohttp_lwt_unix.Client.get ~headers (Uri.of_string url)
     >>= fun (resp, body) ->
     let code = resp |> Response.status |> Code.code_of_status in
@@ -159,6 +197,7 @@ module Cohttp_client = struct
   (** POST [data] to [url] with [headers]; return [(status, body)]. *)
   let post_with_status (url : string) data headers : (int * string) Lwt.t =
     let open Lwt.Infix in
+    limited url @@ fun () ->
     let body = Cohttp_lwt.Body.of_string data in
     Cohttp_lwt_unix.Client.post ~headers ~body (Uri.of_string url)
     >>= fun (resp, body) ->
@@ -186,6 +225,7 @@ module Cohttp_client = struct
   (** POST to [url] with [headers] and no body; return the body string. *)
   let post_request_with_headers (url : string) headers =
     let open Lwt.Infix in
+    limited url @@ fun () ->
     Cohttp_lwt_unix.Client.post ~headers (Uri.of_string url)
     >>= fun (_, body) ->
     (*let _ = resp |> Response.status |> Code.code_of_status in*)
@@ -198,6 +238,7 @@ module Cohttp_client = struct
   (** GET [url?body] and return the [Content-Type] header. *)
   let get_content_type_with_body_headers (url : string) body headers =
     let open Lwt.Infix in
+    limited url @@ fun () ->
     let url_with_body = url ^ "?" ^ body in
     Cohttp_lwt_unix.Client.get ~headers (Uri.of_string url_with_body)
     >>= fun (resp, _) ->
@@ -212,6 +253,7 @@ module Cohttp_client = struct
       (header_settings : (string * string) list) :
       (int * (string * string) list * string) Lwt.t =
     let open Lwt.Infix in
+    limited url @@ fun () ->
     let headers = create_headers_from_pairs header_settings in
     let req_body = Cohttp_lwt.Body.of_string body in
     Cohttp_lwt_unix.Client.call ~headers ~body:req_body meth (Uri.of_string url)

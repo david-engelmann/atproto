@@ -792,8 +792,9 @@ end = struct
     let headers = Cohttp.Header.of_list headers in
     let body = Option.map Cohttp_lwt.Body.of_string body in
     Lwt_main.run
-      ( Cohttp_lwt_unix.Client.call ~headers ?body meth (Uri.of_string url)
-      >>= fun (resp, rbody) ->
+      ( Cohttp_client.Cohttp_client.limited url @@ fun () ->
+        Cohttp_lwt_unix.Client.call ~headers ?body meth (Uri.of_string url)
+        >>= fun (resp, rbody) ->
         Cohttp_lwt.Body.to_string rbody >|= fun body ->
         {
           status = Cohttp.Code.code_of_status (Cohttp.Response.status resp);
