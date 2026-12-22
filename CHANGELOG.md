@@ -48,6 +48,8 @@ and against diamondback's Spaces test vectors.
   leave one open.
 - `Http_client` tries a host's other addresses when the first can't be
   reached.
+- `Repo_sync.is_preorder` is right for a repo with two equal records. Their
+  block comes once in the archive, and it counted that as out of order.
 - `Dag_cbor` refuses text that isn't valid UTF-8 and tags other than 42.
 - `Did_key` no longer accepts a key that starts with a capital `Z`.
 - Structured fields refuse misplaced base64 padding.

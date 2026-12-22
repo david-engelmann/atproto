@@ -327,7 +327,7 @@ module Websocket = struct
 
   (** Open a WebSocket to [url] ([wss://] TLS or [ws://] cleartext).
       Optional [extra_headers] are sent on the handshake. The server's
-      certificate is checked, and {!Tls_client.Certificate_error} raised if
+      certificate is checked, and [Tls_client.Certificate_error] raised if
       it isn't good for the host; [~tls_verify:false] turns that off. *)
   let connect ?(tls_verify = true) ?(extra_headers = []) (url : string) : t =
     let p = parse_url url in

@@ -1,4 +1,4 @@
-(** TLS client setup shared by {!Websocket} and {!Http_client}: the server
+(** TLS client setup shared by [Websocket] and [Http_client]: the server
     must present a certificate that the system trusts, for the host asked
     for. The Cohttp transport does the same through conduit. *)
 module Tls_client = struct

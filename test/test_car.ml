@@ -53,6 +53,9 @@ let test_follows_order_and_reorder _ =
   in
   OUnit2.assert_bool "shuffled is not pre-order"
     (not (Car.follows_order ~expected:[ a; b; c ] (Car.block_cids car)));
+  (* Two records with the same content: named twice, in the CAR once. *)
+  OUnit2.assert_bool "a shared block comes once"
+    (Car.follows_order ~expected:[ c; a; b; a ] (Car.block_cids car));
   let ordered = Car.reorder ~expected:[ a; b; c ] car in
   OUnit2.assert_bool "reorder matches"
     (Car.follows_order ~expected:[ a; b; c ] (Car.block_cids ordered));
