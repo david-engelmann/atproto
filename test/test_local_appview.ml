@@ -895,16 +895,7 @@ let test_leftover_appview _ =
       Feed.filter_posts_with_video;
     ]
 
-let draft_post text : Draft.draft_post =
-  {
-    text;
-    labels = None;
-    embed_images = [];
-    embed_gallery = None;
-    embed_videos = [];
-    embed_externals = [];
-    embed_records = [];
-  }
+let draft_post text : Draft.draft_post = Draft.make_draft_post ~text ()
 
 (* AppView 0.0.277 registers the draft family. PDS stash proxy may 501. *)
 let test_drafts _ =

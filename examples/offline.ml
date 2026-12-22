@@ -1043,21 +1043,7 @@ let () =
   in
   assert (List.length thread_v2.thread = 1);
   let draft_body =
-    Draft.draft_json
-      ~posts:
-        [
-          {
-            text = "draft";
-            labels = None;
-            topic = None;
-            embed_images = [];
-            embed_gallery = None;
-            embed_videos = [];
-            embed_externals = [];
-            embed_records = [];
-          };
-        ]
-      ()
+    Draft.draft_json ~posts:[ Draft.make_draft_post ~text:"draft" () ] ()
   in
   assert (
     match Yojson.Safe.Util.member "posts" draft_body with
