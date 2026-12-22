@@ -52,6 +52,10 @@ substitute for `git log`.
   workflow tracks it in an issue. It now diffs the lexicon trees, so it
   cannot miss changes when upstream is more than 300 files ahead.
 
+- Fewer dependencies: `core`, `async`, `ppx_jane`, `cohttp-async`,
+  `httpaf`, and `httpaf-lwt-unix` are gone. Nothing used them. A project
+  that relied on `atproto` to install them must now list them itself.
+
 ### Deprecated
 
 - `Contact.send_notification`, `Contact.send_notification_service`, and
@@ -63,6 +67,8 @@ substitute for `git log`.
 
 ### Fixed
 
+- The package installs on OCaml 5.4 and later. Only an unused dependency
+  kept it below 5.4.
 - The package installs on macOS. `zstandard`, which is Linux-only on
   opam, is replaced by [`zstd`](https://opam.ocaml.org/packages/zstd/),
   a binding to the same libzstd. CI now builds and tests on macOS. The

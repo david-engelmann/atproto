@@ -104,17 +104,12 @@
   (glob_files fixtures/mst/*.json)
   %{project_root}/lexicons/official-nsids.json)
  (libraries
-  async
-  core
   uri
   yojson
   ptime
   cohttp
   cohttp-lwt-unix
-  cohttp-async
   h2
-  httpaf
-  httpaf-lwt-unix
   h2-lwt-unix
   lwt
   ssl

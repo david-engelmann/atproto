@@ -37,10 +37,11 @@ jobs:
         ocaml-compiler:
           - 4.14.1
           - 5.3.0
+          - 5.5.2
 
         include:
           - os: macos-latest
-            ocaml-compiler: 5.3.0
+            ocaml-compiler: 5.5.2
 
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -310,7 +311,7 @@ jobs:
         run: .github/scripts/ci-install-libzstd.sh
 
       # Integration job stays on 4.14.1 (cost). The build matrix
-      # already compiles and unit-tests 5.3.0 with Jane Street v0.17.
+      # already compiles and unit-tests the 5.x releases.
       - name: Use OCaml 4.14.1
         uses: ocaml/setup-ocaml@v3
         with:
