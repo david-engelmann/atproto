@@ -11,8 +11,8 @@
         not app.bsky.video.uploadVideo. ~30 min [recommended_exp].
      2. Password sessions: [Video.mint_upload_token].
         OAuth DPoP: [Oauth.get_service_auth] with the same aud / lxm / exp.
-     3. Optionally [Video.get_upload_limits_service] on
-        [Video.default_host] / [ATP_VIDEO_HOST] with that JWT.
+     3. Optionally [Video.get_upload_limits]. It needs a second token,
+        for the video service itself ([Video.mint_upload_limits_token]).
      4. Single POST [Video.upload_video], or multipart
         [start_upload] / [upload_part] / [finish_upload] + [part_slice].
      5. Poll [Video.poll_job_status] / [ensure_blob] until a blob ref
