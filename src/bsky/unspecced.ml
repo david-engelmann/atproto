@@ -292,8 +292,17 @@ module Unspecced = struct
     rec_id_str : string option;
   }
 
-  type suggested_feeds = { feeds : generator_view list }
-  type uri_skeleton = { uris : string list }
+  type suggested_feeds = {
+    feeds : generator_view list;
+    rec_id_str : string option;
+  }
+
+  type suggested_starter_packs = {
+    starter_packs : Graph.starter_pack list;
+    rec_id_str : string option;
+  }
+
+  type uri_skeleton = { uris : string list; rec_id_str : string option }
 
   type did_skeleton = {
     dids : string list;
@@ -423,10 +432,24 @@ module Unspecced = struct
     }
 
   let parse_suggested_feeds json : suggested_feeds =
-    { feeds = List.map parse_generator_view (Client.list_member json "feeds") }
+    {
+      feeds = List.map parse_generator_view (Client.list_member json "feeds");
+      rec_id_str = Client.string_opt json "recIdStr";
+    }
+
+  let parse_suggested_starter_packs json : suggested_starter_packs =
+    {
+      starter_packs =
+        List.map Graph.parse_starter_pack
+          (Client.list_member json "starterPacks");
+      rec_id_str = Client.string_opt json "recIdStr";
+    }
 
   let parse_uri_list json field : uri_skeleton =
-    { uris = string_list json field }
+    {
+      uris = string_list json field;
+      rec_id_str = Client.string_opt json "recIdStr";
+    }
 
   let parse_did_skeleton json : did_skeleton =
     {
@@ -622,15 +645,20 @@ module Unspecced = struct
     |> parse_did_skeleton
 
   (** Suggested starter packs via
-      [app.bsky.unspecced.getSuggestedStarterPacks]. Optional [limit] maps
+      [app.bsky.unspecced.getSuggestedStarterPacks], with the [rec_id_str]
+      to use when submitting recommendation events. Optional [limit] maps
       to the lexicon query. Works without a session against public
       AppView. *)
-  let get_suggested_starter_packs ?session ?host ?limit () :
-      Graph.starter_pack list =
+  let get_suggested_starter_packs_page ?session ?host ?limit () :
+      suggested_starter_packs =
     Client.get_json ?session ?host "app.bsky.unspecced.getSuggestedStarterPacks"
       (Client.opt_int "limit" limit)
-    |> fun json ->
-    List.map Graph.parse_starter_pack (Client.list_member json "starterPacks")
+    |> parse_suggested_starter_packs
+
+  (** [get_suggested_starter_packs_page], starter packs only. *)
+  let get_suggested_starter_packs ?session ?host ?limit () :
+      Graph.starter_pack list =
+    (get_suggested_starter_packs_page ?session ?host ?limit ()).starter_packs
 
   (** Suggested starter-pack skeleton via
       [app.bsky.unspecced.getSuggestedStarterPacksSkeleton]. Optional
@@ -644,16 +672,22 @@ module Unspecced = struct
     |> fun json -> parse_uri_list json "starterPacks"
 
   (** Onboarding suggested starter packs via
-      [app.bsky.unspecced.getOnboardingSuggestedStarterPacks]. Optional
+      [app.bsky.unspecced.getOnboardingSuggestedStarterPacks], with the
+      [rec_id_str] to use when submitting recommendation events. Optional
       [limit] maps to the lexicon query. Works without a session against
       public AppView. *)
-  let get_onboarding_suggested_starter_packs ?session ?host ?limit () :
-      Graph.starter_pack list =
+  let get_onboarding_suggested_starter_packs_page ?session ?host ?limit () :
+      suggested_starter_packs =
     Client.get_json ?session ?host
       "app.bsky.unspecced.getOnboardingSuggestedStarterPacks"
       (Client.opt_int "limit" limit)
-    |> fun json ->
-    List.map Graph.parse_starter_pack (Client.list_member json "starterPacks")
+    |> parse_suggested_starter_packs
+
+  (** [get_onboarding_suggested_starter_packs_page], starter packs only. *)
+  let get_onboarding_suggested_starter_packs ?session ?host ?limit () :
+      Graph.starter_pack list =
+    (get_onboarding_suggested_starter_packs_page ?session ?host ?limit ())
+      .starter_packs
 
   (** Onboarding suggested starter-pack skeleton via
       [app.bsky.unspecced.getOnboardingSuggestedStarterPacksSkeleton].
@@ -799,8 +833,9 @@ module Unspecced = struct
 
   (* getAtmosphereApps#appCard and getAtmosphereExploreTab#appCard. Every
      field is optional upstream; [banner] comes from the apps endpoint,
-     [background_image] / [overlay_color] / [text_color] from the explore
-     tab (the colours are deprecated upstream). *)
+     [background_image] / [text_color] from the explore tab, and
+     [overlay_color] (a "#rrggbb" string to show behind the avatar) from
+     either. Upstream deprecates the explore tab's colours. *)
   type atmosphere_app_card = {
     id : string option;
     title : string option;
@@ -859,9 +894,14 @@ module Unspecced = struct
     feed_context : string option;
   }
 
+  (* Output of getAtmosphereRecommendedActivity and
+     getAtmosphereRecommendations. Send interaction feedback for [items] to
+     [feed_uri] through the feed generator [feed_did]. *)
   type atmosphere_recommended_activity = {
     items : atmosphere_recommended_item list;
     rec_id_str : string option;
+    feed_uri : string option;
+    feed_did : string option;
   }
 
   (* getAtmosphereRecordViews#recordRef (input). Omit [cid] for the
@@ -1057,7 +1097,9 @@ module Unspecced = struct
       [articles] for
       [app.bsky.unspecced.getAtmosphereExploreArticleRecommendations],
       [galleries] for
-      [app.bsky.unspecced.getAtmosphereExploreGalleryRecommendations]. *)
+      [app.bsky.unspecced.getAtmosphereExploreGalleryRecommendations],
+      [publications] for
+      [app.bsky.unspecced.getAtmosphereExplorePublicationRecommendations]. *)
   let parse_atmosphere_skeleton ?(field = "items") json : atmosphere_skeleton =
     {
       items = List.map parse_atmosphere_skeleton_item (assoc_list json field);
@@ -1139,14 +1181,16 @@ module Unspecced = struct
       feed_context = Client.string_opt json "feedContext";
     }
 
-  (** Parse [app.bsky.unspecced.getAtmosphereRecommendedActivity]
-      output. *)
+  (** Parse [app.bsky.unspecced.getAtmosphereRecommendedActivity] or
+      [app.bsky.unspecced.getAtmosphereRecommendations] output. *)
   let parse_atmosphere_recommended_activity json :
       atmosphere_recommended_activity =
     {
       items =
         List.map parse_atmosphere_recommended_item (assoc_list json "items");
       rec_id_str = Client.string_opt json "recIdStr";
+      feed_uri = Client.string_opt json "feedUri";
+      feed_did = Client.string_opt json "feedDid";
     }
 
   (** Parse [app.bsky.unspecced.getAtmosphereRecordView] output (also one
@@ -1374,8 +1418,11 @@ module Unspecced = struct
   (** Query-string pairs shared by the Atmosphere recommendation
       skeletons ([app.bsky.unspecced.getAtmosphereActivityRecommendations],
       [app.bsky.unspecced.getAtmosphereExploreArticleRecommendations],
-      [app.bsky.unspecced.getAtmosphereExploreGalleryRecommendations]).
-      Currently sent fields only: optional [viewer] / [limit]. *)
+      [app.bsky.unspecced.getAtmosphereExploreGalleryRecommendations],
+      [app.bsky.unspecced.getAtmosphereExplorePublicationRecommendations]).
+      Currently sent fields only: optional [viewer] / [limit]. For
+      [getAtmosphereRecommendations] itself, see
+      [get_atmosphere_recommendations_of_kind_body]. *)
   let get_atmosphere_recommendations_body ?viewer ?limit () :
       (string * string) list =
     Client.opt_pair "viewer" viewer @ Client.opt_int "limit" limit
@@ -1397,6 +1444,13 @@ module Unspecced = struct
   let get_atmosphere_recommended_activity_body ?limit ?(langs = []) () :
       (string * string) list =
     Client.opt_int "limit" limit @ Client.repeat_param "langs" langs
+
+  (** Query-string pairs for
+      [app.bsky.unspecced.getAtmosphereRecommendations]: required [kind],
+      optional [limit], repeated [langs]. *)
+  let get_atmosphere_recommendations_of_kind_body ~kind ?limit ?(langs = []) ()
+      : (string * string) list =
+    ("kind", kind) :: get_atmosphere_recommended_activity_body ?limit ~langs ()
 
   (** Query-string pairs for [app.bsky.unspecced.getAtmosphereRecordView].
       Required [uri], optional [cid] (pins the exact record version). *)
@@ -1472,6 +1526,17 @@ module Unspecced = struct
       (get_atmosphere_recommendations_body ?viewer ?limit ())
     |> parse_atmosphere_skeleton ~field:"galleries"
 
+  (** Recommended Standard.site publication skeleton via
+      [app.bsky.unspecced.getAtmosphereExplorePublicationRecommendations].
+      Optional [viewer] / [limit] map to the lexicon query. Items come
+      from [publications]. *)
+  let get_atmosphere_explore_publication_recommendations ?session ?host ?viewer
+      ?limit () : atmosphere_skeleton =
+    Client.get_json ?session ?host
+      "app.bsky.unspecced.getAtmosphereExplorePublicationRecommendations"
+      (get_atmosphere_recommendations_body ?viewer ?limit ())
+    |> parse_atmosphere_skeleton ~field:"publications"
+
   (** Atmosphere Explore tab (articles, publications, photos,
       livestreams, apps) via [app.bsky.unspecced.getAtmosphereExploreTab].
       Optional [langs] maps to the lexicon query. Works without a
@@ -1491,6 +1556,17 @@ module Unspecced = struct
     Client.get_json ?session ?host
       "app.bsky.unspecced.getAtmosphereRecommendedActivity"
       (get_atmosphere_recommended_activity_body ?limit ?langs ())
+    |> parse_atmosphere_recommended_activity
+
+  (** Hydrated Atmosphere recommendations of one [kind] (["articles"],
+      ["publications"], or ["galleries"]; the server rejects others) via
+      [app.bsky.unspecced.getAtmosphereRecommendations]. Optional [limit]
+      / [langs] map to the lexicon query. Works without a session. *)
+  let get_atmosphere_recommendations ?session ?host ~kind ?limit ?langs () :
+      atmosphere_recommended_activity =
+    Client.get_json ?session ?host
+      "app.bsky.unspecced.getAtmosphereRecommendations"
+      (get_atmosphere_recommendations_of_kind_body ~kind ?limit ?langs ())
     |> parse_atmosphere_recommended_activity
 
   (** Hydrated view of one Atmosphere record via

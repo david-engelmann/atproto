@@ -16,6 +16,7 @@ module Repo = struct
     langs : string list option;
     reply : Notification.reply option;
     tags : string list option;
+    topic : string option;
     self_labels : string list option;
     created_at : string;
   }
@@ -39,6 +40,7 @@ module Repo = struct
       langs;
       reply;
       tags;
+      topic = Feed.extract_topic_option json;
       self_labels;
       created_at;
     }
