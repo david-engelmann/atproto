@@ -14,6 +14,33 @@ This is a **client**. It does not host a PDS, chat service, video transcoder, Ta
 
 ## Quick start
 
+### Try it offline
+
+No account, API key, or network calls. You need [opam](https://opam.ocaml.org/doc/Install.html) with OCaml 4.14 or 5.1 to 5.3, and libzstd (see [Install](#install)).
+
+```shell
+git clone https://github.com/david-engelmann/atproto.git && cd atproto
+opam install . --deps-only
+dune exec -- examples/hello.exe
+```
+
+The first `opam install` compiles the dependencies, which takes about three minutes on a GitHub runner. After that, the example builds and runs in seconds. [`hello.ml`](examples/hello.ml) finds the links and hashtags in a text, builds the post record, and computes its CID:
+
+```text
+facet  "https://ocaml.org"
+facet  "#atproto"
+cid    bafyreiha6ln7n2w5zna5jaba6xwl6kmdsuyhz23j2j6fp53dg5e4na2pga
+uri    at://did:plc:alice22222222222222222222/app.bsky.feed.post/3n5ayvfg62222
+```
+
+[`spaces_client.ml`](examples/spaces_client.ml) does the same for the experimental [Spaces](https://david-engelmann.github.io/atproto/atproto/spaces.html) client. It verifies a record from another member's PDS, refuses a forged one, and syncs from a notification, all against canned replies:
+
+```shell
+dune exec -- examples/spaces_client.exe
+```
+
+### Call the network
+
 This run needs the public network and no `ATP_AUTH`. `Identity.resolve_handle` asks the entryway (`ATP_HOST`, default `bsky.social`) for a DID. `Identity.resolve` then reads that DID document for the handle and the PDS. `ATP_PUBLIC` only gates live tests, so you don't need it here.
 
 ```shell
@@ -203,6 +230,7 @@ Examples under `examples/`. `dune build` typechecks them. None of them start a h
 
 | File | Demo |
 | --- | --- |
+| [`examples/hello.ml`](examples/hello.ml) | Offline: find links and hashtags in a text, build a post record, compute its CID and `at://` URI |
 | [`examples/quickstart.ml`](examples/quickstart.ml) | Public network: resolve a handle (entryway), then read its DID document for the handle and PDS; no `ATP_AUTH` |
 | [`examples/did_document.ml`](examples/did_document.ml) | Public network: read a `did:plc` document from the PLC directory and print the handle claim, signing key, and PDS |
 | [`examples/public_repo.ml`](examples/public_repo.ml) | Public network: resolve a handle to its PDS, then describe the repo, list a collection, and read one record with no session |
@@ -215,5 +243,5 @@ Examples under `examples/`. `dune build` typechecks them. None of them start a h
 | [`examples/repo_sync_indexer.ml`](examples/repo_sync_indexer.ml) | Indexer / backfill via `Repo_sync` (not a Tap host) |
 | [`examples/jetstream_archive.ml`](examples/jetstream_archive.ml) | Jetstream archive HTTP with an operator-supplied key |
 | [`examples/contacts_production.ml`](examples/contacts_production.ml) | Hosted phone / contacts / push clients (no SMS or APNs/FCM) |
-| [`examples/spaces_client.ml`](examples/spaces_client.ml) | Spaces client wiring, offline: `space:` scope, session PDS, `open_client` (no space host) |
+| [`examples/spaces_client.ml`](examples/spaces_client.ml) | Spaces client, offline with canned replies: `space:` scope, MAC-verified read, a refused forgery, key rotation, sync from a notification (no space host) |
 | [`examples/spaces_tour.ml`](examples/spaces_tour.ml) | A space end to end against the official PDS as space host (`scripts/local-spaces.sh`): members across two PDSes, MAC-verified reads, sync, access control |
