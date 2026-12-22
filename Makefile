@@ -85,7 +85,7 @@ test-spaces: spaces-up test-spaces-run
 test-spaces-run:
 	@set -e; \
 	set -a; . docker/space-env/generated.env; set +a; \
-	export ATP_REQUIRE_SPACE_LOCAL=1; \
+	export ATP_REQUIRE_SPACE_LOCAL=1 OUNIT_RUNNER=sequential; \
 	dune exec -- test/test_space_live.exe
 
 .PHONY: spaces-up spaces-down test-spaces test-spaces-run

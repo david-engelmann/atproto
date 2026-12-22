@@ -279,6 +279,7 @@ jobs:
       ATP_AUTH_OZONE: admin-mod.test:admin-mod-pass
       ATP_LOCAL_PDS: "1"
       ATP_REQUIRE_LOCAL_PDS: "1"
+      OUNIT_RUNNER: sequential # as in test/dune
 
     steps:
       - name: Checkout code
@@ -371,6 +372,7 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       ATP_REQUIRE_SPACE_LOCAL: "1"
+      OUNIT_RUNNER: sequential # as in test/dune
 
     steps:
       - name: Checkout code
