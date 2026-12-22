@@ -26,7 +26,7 @@
   mirage-crypto-ec
   mirage-crypto-rng.unix
   zarith
-  zstandard)
+  zstd)
  (preprocess
   (pps ppx_jane))
  (modules

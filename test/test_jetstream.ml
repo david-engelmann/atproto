@@ -587,6 +587,36 @@ let test_dict_zstd_roundtrip _ =
     (Jetstream.Unknown_zstd_dictionary (20260811, Some 1))
     (fun () -> ignore (Jetstream.decompress_zstd ~dictionary:wrong frame))
 
+(* Frames come from the network: a bad one is [Zstd_decode], and the size
+   it declares is checked before anything that big is allocated. *)
+let test_zstd_bad_frames _ =
+  let rejects what frame =
+    match Jetstream.decompress_zstd frame with
+    | _ -> OUnit2.assert_failure (what ^ " was accepted")
+    | exception Jetstream.Zstd_decode _ -> ()
+  in
+  let frame = Jetstream.compress_zstd (String.make 5000 'a' ^ "tail") in
+  rejects "an empty frame" "";
+  rejects "text" "not a zstd frame";
+  rejects "a truncated frame" (String.sub frame 0 (String.length frame - 3));
+  (* magic, then a descriptor: single segment, 8-byte content size *)
+  let declares size =
+    let b = Bytes.create 8 in
+    Bytes.set_int64_le b 0 size;
+    "\x28\xb5\x2f\xfd\xe0" ^ Bytes.to_string b
+  in
+  rejects "a frame that declares 1 TiB" (declares 0x100_0000_0000L);
+  rejects "a frame that declares 2^63 bytes" (declares Int64.min_int);
+  (* no declared size: window descriptor only *)
+  rejects "a frame without a size" "\x28\xb5\x2f\xfd\x00\x58\x01\x00\x00";
+  let big = String.make ((16 * 1024 * 1024) + 1) 'x' in
+  rejects "a frame over the cap" (Jetstream.compress_zstd big);
+  let binary = String.init 70_000 (fun i -> Char.chr (i * 7 land 0xff)) in
+  OUnit2.assert_equal binary
+    (Jetstream.decompress_zstd (Jetstream.compress_zstd binary));
+  OUnit2.assert_equal ""
+    (Jetstream.decompress_zstd (Jetstream.compress_zstd ""))
+
 let test_jss_walk_dict_zstd _ =
   let open Jetstream.Jss in
   let header =
@@ -822,6 +852,7 @@ let suite =
          "test_subscribe_extra_headers" >:: test_subscribe_extra_headers;
          "test_subscribe_url_compress" >:: test_subscribe_url_compress;
          "test_dict_zstd_roundtrip" >:: test_dict_zstd_roundtrip;
+         "test_zstd_bad_frames" >:: test_zstd_bad_frames;
          "test_jss_walk_dict_zstd" >:: test_jss_walk_dict_zstd;
          "test_get_zstd_dictionary_live" >:: test_get_zstd_dictionary_live;
          "test_subscribe_one_compress_live" >:: test_subscribe_one_compress_live;

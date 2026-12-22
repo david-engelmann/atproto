@@ -38,6 +38,10 @@ jobs:
           - 4.14.1
           - 5.3.0
 
+        include:
+          - os: macos-latest
+            ocaml-compiler: 5.3.0
+
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
 
@@ -75,7 +79,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: dune_runtest-${{ matrix.ocaml-compiler }}
+          name: dune_runtest-${{ matrix.os }}-${{ matrix.ocaml-compiler }}
           path: |
             dune_runtest.log
             dune_lexicon_coverage.log

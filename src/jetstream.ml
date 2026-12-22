@@ -437,44 +437,21 @@ module Jetstream = struct
     | Some fid, Some did when fid <> did ->
         raise (Unknown_zstd_dictionary (fid, Some did))
     | _ -> ());
-    let ctx = Zstandard.Decompression_context.create () in
-    Fun.protect
-      ~finally:(fun () -> Zstandard.Decompression_context.free ctx)
-      (fun () ->
-        try
-          Zstandard.Simple_dictionary.decompress ctx
-            ~dictionary:(Zstandard.Input.from_string dictionary)
-            ~input:(Zstandard.Input.from_string frame)
-            ~output:
-              (Zstandard.Output.allocate_string
-                 ~size_limit:(Some max_zstd_frame))
-        with
-        | Unknown_zstd_dictionary _ as exn -> raise exn
-        | Zstd_decode _ as exn -> raise exn
-        | Zstandard.Error msg -> raise (Zstd_decode msg)
-        | Zstandard.Content_size_unknown ->
-            raise (Zstd_decode "zstd frame omitted decompressed size")
-        | Zstandard.Content_size_error ->
-            raise (Zstd_decode "zstd frame header is invalid")
-        | Zstandard.Not_enough_capacity n ->
-            raise
-              (Zstd_decode
-                 (Printf.sprintf "zstd frame exceeds cap (%d bytes)" n))
-        | Zstandard.Decompressed_size_exceeds_max_int n ->
-            raise
-              (Zstd_decode (Printf.sprintf "zstd frame too large (%Ld bytes)" n))
-        | exn -> raise (Zstd_decode (Printexc.to_string exn)))
+    (* Check the declared size first: it is what the binding allocates. *)
+    let size =
+      try Zstd.get_decompressed_size frame
+      with Zstd.Error msg -> raise (Zstd_decode ("zstd frame: " ^ msg))
+    in
+    if size < 0 || size > max_zstd_frame then
+      raise
+        (Zstd_decode
+           (Printf.sprintf "zstd frame exceeds cap (%d bytes)" max_zstd_frame));
+    try Zstd.decompress size ~dict:dictionary frame
+    with Zstd.Error msg -> raise (Zstd_decode msg)
 
   let compress_zstd ?(dictionary = embedded_zstd_dictionary) (plain : string) :
       string =
-    let ctx = Zstandard.Compression_context.create () in
-    Fun.protect
-      ~finally:(fun () -> Zstandard.Compression_context.free ctx)
-      (fun () ->
-        Zstandard.Simple_dictionary.compress ctx ~compression_level:3
-          ~dictionary:(Zstandard.Input.from_string dictionary)
-          ~input:(Zstandard.Input.from_string plain)
-          ~output:(Zstandard.Output.allocate_string ~size_limit:None))
+    Zstd.compress ~level:3 ~dict:dictionary plain
 
   let seq_of (ev : event) : int64 option =
     match ev with
