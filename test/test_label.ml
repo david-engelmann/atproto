@@ -12,8 +12,12 @@ let test_query_labels _ =
     (not Auth.has_live_credentials)
     "ATP_AUTH not configured; live Bluesky test skipped";
   let test_session = create_test_session () |> Session.refresh_session_auth in
-  let labels = Label.query_labels test_session [ "*" ] in
-  Printf.printf "Query Labels: %s\n" labels;
+  (* Bluesky's own labeler, moderation.bsky.app *)
+  let labels =
+    Label.query_labels
+      ~sources:[ "did:plc:ar7c4by46qjdydhdevvrndac" ]
+      test_session [ "*" ]
+  in
   OUnit2.assert_bool "Query Labels is not empty" (labels <> "")
 
 let test_query_labels_body _ =

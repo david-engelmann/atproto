@@ -31,6 +31,16 @@ substitute for `git log`.
   docs): its endpoint was removed upstream (bluesky-social/bsky#125).
   Use `get_atmosphere_timeline_v2`.
 
+### Fixed
+
+- `Video.get_upload_limits` was refused with HTTP 401: it sent the upload
+  token, whose audience is the PDS. It now mints a token for the video
+  service (`Video.mint_upload_limits_token`, `Video.service_did`).
+- `Label.query_labels` takes `?sources`, which Bluesky's AppView requires.
+- CI fails when a test fails. The test and lexicon coverage steps were
+  piped into `tee`, which hid their exit codes. The required job no longer
+  uses a real account; those tests run in the PublicLive workflow.
+
 ## [2.1.0] - 2026-12-10
 
 Guides and helpers so the documentation works as written: a Spaces
