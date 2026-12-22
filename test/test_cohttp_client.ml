@@ -91,8 +91,7 @@ let test_redirects _ =
     (fun storage ->
       with_server
         [ redirect_to (storage ^ "/b%3Ac?X-Sig=a%2Fb%3B%20c%22") ]
-        (fun pds ->
-          equal "GET /b%3Ac?X-Sig=a%2Fb%3B%20c%22 HTTP/1.1" (get pds)));
+        (fun pds -> equal "GET /b%3Ac?X-Sig=a%2Fb%3B%20c%22 HTTP/1.1" (get pds)));
   (* A loop ends: six requests, then the last redirect is the answer. *)
   with_server
     (List.init 6 (fun _ -> redirect_to "/again"))

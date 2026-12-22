@@ -247,7 +247,8 @@ module Cohttp_client = struct
               List.fold_left Header.remove headers
                 [ "authorization"; "dpop"; "cookie" ]
           in
-          Cohttp_lwt.Body.drain_body body >>= fun () -> go (left - 1) headers next
+          Cohttp_lwt.Body.drain_body body >>= fun () ->
+          go (left - 1) headers next
     in
     go 5 headers (Uri.of_string url)
 
