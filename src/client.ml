@@ -147,8 +147,10 @@ module Client = struct
     let headers = request_headers ?session ?bearer ~extra () in
     let url = nsid_url ?session ?host nsid in
     let body = Cohttp_client.create_body_from_pairs pairs in
-    Lwt_main.run (Cohttp_client.get_with_status (url ^ "?" ^ body) headers)
-    |> body_if_ok
+    let status, _, body =
+      Lwt_main.run (Cohttp_client.get_following (url ^ "?" ^ body) headers)
+    in
+    body_if_ok (status, body)
 
   (** XRPC GET [nsid] with query [pairs]. Auth from [session] or
       [bearer]; optional [host] and extra headers. Raises

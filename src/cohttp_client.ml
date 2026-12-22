@@ -204,14 +204,62 @@ module Cohttp_client = struct
     let code = resp |> Response.status |> Code.code_of_status in
     body |> Cohttp_lwt.Body.to_string >|= fun body -> (code, body)
 
-  (** GET [url] with [headers] and return the body. Raises
-      [Error.Error.Xrpc_error] on HTTP status 400 or above. *)
+  let same_origin a b =
+    let port uri =
+      match (Uri.port uri, Uri.scheme uri) with
+      | Some p, _ -> p
+      | None, Some "http" -> 80
+      | None, _ -> 443
+    in
+    Uri.scheme a = Uri.scheme b && Uri.host a = Uri.host b && port a = port b
+
+  (** GET [url] with [headers], following up to five redirects; return
+      [(status, response headers, body)]. A PDS answers
+      [com.atproto.sync.getBlob] with a redirect to its blob storage.
+
+      [Authorization], [DPoP], and [Cookie] are dropped as soon as a
+      redirect leaves the origin, so a token never reaches another host. A
+      redirect from https to anything else is not followed. *)
+  let get_following (url : string) headers :
+      (int * (string * string) list * string) Lwt.t =
+    let open Lwt.Infix in
+    limited url @@ fun () ->
+    let rec go left headers uri =
+      Cohttp_lwt_unix.Client.get ~headers uri >>= fun (resp, body) ->
+      let status = resp |> Response.status |> Code.code_of_status in
+      let target =
+        match (status, Header.get (Response.headers resp) "location") with
+        | (301 | 302 | 303 | 307 | 308), Some location when left > 0 -> (
+            let next = Uri.resolve "" uri (Uri.of_string location) in
+            match (Uri.scheme uri, Uri.scheme next) with
+            | _, Some "https" | Some "http", Some "http" -> Some next
+            | _ -> None)
+        | _ -> None
+      in
+      match target with
+      | None ->
+          Cohttp_lwt.Body.to_string body >|= fun body ->
+          (status, Header.to_list (Response.headers resp), body)
+      | Some next ->
+          let headers =
+            if same_origin uri next then headers
+            else
+              List.fold_left Header.remove headers
+                [ "authorization"; "dpop"; "cookie" ]
+          in
+          Cohttp_lwt.Body.drain_body body >>= fun () -> go (left - 1) headers next
+    in
+    go 5 headers (Uri.of_string url)
+
+  (** GET [url] with [headers], following redirects as {!get_following}
+      does, and return the body. Raises [Error.Error.Xrpc_error] on HTTP
+      status 400 or above. *)
   let get_ok (url : string) headers : string Lwt.t =
     Lwt.map
-      (fun (status, body) ->
+      (fun (status, _, body) ->
         Error.Error.check_response ~status body;
         body)
-      (get_with_status url headers)
+      (get_following url headers)
 
   (** POST [data] to [url] with [headers] and return the body. Raises
       [Error.Error.Xrpc_error] on HTTP status 400 or above. *)
