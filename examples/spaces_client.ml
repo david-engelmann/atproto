@@ -61,8 +61,7 @@ module Pretend = struct
   let write rkey text = records := !records @ [ (rkey, text) ]
 
   let value text =
-    Dag_cbor.Map
-      [ ("$type", Dag_cbor.Text post); ("text", Dag_cbor.Text text) ]
+    Dag_cbor.Map [ ("$type", Dag_cbor.Text post); ("text", Dag_cbor.Text text) ]
 
   let cid text = snd (Space_sync.serialize_record (value text))
 
@@ -227,10 +226,7 @@ let () =
       ~resolver:Pretend.resolver
       ~notify:(fun _space ->
         Some
-          {
-            endpoint = "https://bobs-app.example/xrpc";
-            token = registration;
-          })
+          { endpoint = "https://bobs-app.example/xrpc"; token = registration })
       pds forum
   in
   ignore (Space_xrpc.authorize space);

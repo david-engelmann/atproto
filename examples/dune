@@ -6,6 +6,7 @@
  (modules hello))
 
 ; This output is shown in README.md. Keep the two the same.
+
 (rule
  (with-stdout-to
   hello.output
@@ -116,6 +117,7 @@
  (modules spaces_client))
 
 ; This output is shown in doc/spaces.mld. Keep the two the same.
+
 (rule
  (with-stdout-to
   spaces_client.output

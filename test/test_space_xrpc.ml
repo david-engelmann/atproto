@@ -810,7 +810,7 @@ let test_notified_sync _ =
   in
   fake.calls <- [];
   (match n.update with
-  | Writer (Repo_write w) ->
+  | Writer (Repo_write w) -> (
       let ch = pull held in
       assert_equal [ rev2 ]
         (List.map (fun (c : Space_sync.change) -> c.rkey) ch.changes);
@@ -825,7 +825,7 @@ let test_notified_sync _ =
       let again =
         Space_xrpc.pull_repo r ~repo:alice ~head:ch.head ~lookup:known ()
       in
-      (match again with
+      match again with
       | Changes { changes = []; head; _ } ->
           assert_equal ~printer:pp rev2 head.rev
       | _ -> assert_failure "expected no changes")
