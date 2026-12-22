@@ -57,7 +57,13 @@ let test_create_put_record_json_body _ =
     ~printer:(fun x -> x)
     "bafyreihdummy"
     (created |> member "swapCommit" |> to_string);
-  OUnit2.assert_equal true (created |> member "validate" |> to_bool);
+  (* Left out unless asked for, so records of any lexicon are accepted. *)
+  OUnit2.assert_equal `Null (created |> member "validate");
+  let strict =
+    Repo.create_record_body ~repo:"did:plc:7iza6de2dwap2sbkpav7c6c6"
+      ~collection:"app.bsky.feed.post" ~validate:true record
+  in
+  OUnit2.assert_equal true (strict |> member "validate" |> to_bool);
   OUnit2.assert_equal
     ~printer:(fun x -> x)
     "hi"

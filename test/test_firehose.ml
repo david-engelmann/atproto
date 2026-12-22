@@ -399,6 +399,44 @@ let test_websocket_subprotocol_echo _ =
        "Sec-WebSocket-Protocol \"nope\" was not in the client offer") (fun () ->
       Websocket.check_subprotocol_echo ~offered:[ "xrpc.v1.json" ] (Some "nope"))
 
+(* A signal in the middle of a read, such as SIGCHLD in a program that uses
+   Lwt, doesn't end the connection. *)
+let test_websocket_read_survives_signals _ =
+  Public_live.skip_unless_local_server ();
+  let ours, theirs = Unix.socketpair Unix.PF_UNIX Unix.SOCK_STREAM 0 in
+  match Unix.fork () with
+  | 0 ->
+      Unix.close ours;
+      let parent = Unix.getppid () in
+      for _ = 1 to 3 do
+        Unix.sleepf 0.05;
+        Unix.kill parent Sys.sigusr1
+      done;
+      Unix.sleepf 0.05;
+      let frame = Websocket.encode_frame ~opcode:2 "hello" in
+      ignore (Unix.write_substring theirs frame 0 (String.length frame));
+      Unix._exit 0
+  | pid ->
+      Unix.close theirs;
+      let signals = ref 0 in
+      let before =
+        Sys.signal Sys.sigusr1 (Sys.Signal_handle (fun _ -> incr signals))
+      in
+      let ws = { Websocket.transport = Websocket.Tcp ours } in
+      Fun.protect
+        ~finally:(fun () ->
+          Websocket.close ws;
+          let rec reap () =
+            try ignore (Unix.waitpid [] pid)
+            with Unix.Unix_error (Unix.EINTR, _, _) -> reap ()
+          in
+          reap ();
+          Sys.set_signal Sys.sigusr1 before)
+        (fun () ->
+          OUnit2.assert_equal (Websocket.Binary "hello")
+            (Websocket.recv_message ws);
+          OUnit2.assert_bool "signals arrived" (!signals > 0))
+
 let test_websocket_accept_rfc6455 _ =
   OUnit2.assert_equal
     ~printer:(fun x -> x)
@@ -565,6 +603,8 @@ let suite =
   "firehose"
   >::: [
          "test_subscribe_url" >:: test_subscribe_url;
+         "test_websocket_read_survives_signals"
+         >:: test_websocket_read_survives_signals;
          "test_decode_identity_frame" >:: test_decode_identity_frame;
          "test_decode_sync_account_info" >:: test_decode_sync_account_info;
          "test_decode_error_frame" >:: test_decode_error_frame;

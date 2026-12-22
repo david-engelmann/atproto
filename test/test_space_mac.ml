@@ -83,6 +83,22 @@ let test_kem_rejects _ =
   assert_bool "unparseable"
     (match Space_mac.decapsulate author ~key_share:"did:key:nope" with
     | _ -> false
+    | exception Space_mac.Kem_error _ -> true);
+  (* The same point, but not in the one form a did:key takes. *)
+  let _, pub = Mirage_crypto_ec.P256.Dsa.generate () in
+  let share compress =
+    Did_key.to_string
+      (Did_key.of_p256_octets
+         (Mirage_crypto_ec.P256.Dsa.pub_to_octets ~compress pub))
+  in
+  let good = share true in
+  ignore (Space_mac.decapsulate author ~key_share:good);
+  assert_raises (Space_mac.Kem_error "invalid KEM key") (fun () ->
+      Space_mac.decapsulate author ~key_share:(share false));
+  let capital = "did:key:Z" ^ String.sub good 9 (String.length good - 9) in
+  assert_bool "capital Z"
+    (match Space_mac.decapsulate author ~key_share:capital with
+    | _ -> false
     | exception Space_mac.Kem_error _ -> true)
 
 let test_hkdf_rfc5869 _ =

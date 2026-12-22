@@ -599,6 +599,55 @@ let test_as_metadata_rejects_false_request_uri_registration _ =
        false
      with Failure _ -> true)
 
+(* A PDS answers 401 when the nonce has gone stale (RFC 9449 §9). It names
+   the error in the body, in [WWW-Authenticate], or both. *)
+let test_resource_request_retries_nonce_401 _ =
+  let priv, pub = p256_pair () in
+  let get first =
+    let nonces = ref [] in
+    let http ~url:_ ~method_:_ ~headers ~body:_ =
+      let claims = Oauth.parse_dpop (List.assoc "DPoP" headers) in
+      nonces := claims.nonce :: !nonces;
+      if claims.nonce = Some "fresh" then
+        { Oauth.status = 200; headers = []; body = "{}" }
+      else first
+    in
+    let resp, nonce =
+      Oauth.request_with_dpop ~http ~priv ~pub
+        ~url:"https://pds.example/xrpc/com.atproto.server.getSession" ~htm:"GET"
+        ~access_token:"tok" ~nonce:"stale" ()
+    in
+    (resp.status, nonce, List.rev !nonces)
+  in
+  let fresh = ("DPoP-Nonce", "fresh") in
+  let challenge error =
+    ("WWW-Authenticate", Printf.sprintf {|DPoP algs="ES256", error="%s"|} error)
+  in
+  let retried = (200, Some "fresh", [ Some "stale"; Some "fresh" ]) in
+  OUnit2.assert_equal retried
+    (get
+       {
+         Oauth.status = 401;
+         headers = [ fresh ];
+         body = {|{"error":"use_dpop_nonce","message":"DPoP nonce mismatch"}|};
+       });
+  OUnit2.assert_equal retried
+    (get
+       {
+         Oauth.status = 401;
+         headers = [ fresh; challenge "use_dpop_nonce" ];
+         body = "";
+       });
+  (* Any other 401 is the answer. *)
+  OUnit2.assert_equal
+    (401, Some "fresh", [ Some "stale" ])
+    (get
+       {
+         Oauth.status = 401;
+         headers = [ fresh; challenge "invalid_token" ];
+         body = {|{"error":"InvalidToken"}|};
+       })
+
 let test_resource_request_retries_nonce _ =
   let priv, pub = p256_pair () in
   let hits = ref 0 in
@@ -1295,6 +1344,8 @@ let suite =
          "test_expect_sub_and_expires" >:: test_expect_sub_and_expires;
          "test_as_metadata_rejects_false_request_uri_registration"
          >:: test_as_metadata_rejects_false_request_uri_registration;
+         "test_resource_request_retries_nonce_401"
+         >:: test_resource_request_retries_nonce_401;
          "test_resource_request_retries_nonce"
          >:: test_resource_request_retries_nonce;
          "test_use_dpop_nonce_without_header_fails"

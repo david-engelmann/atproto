@@ -211,8 +211,7 @@ module Did_plc = struct
     match m.public_key_multibase with
     | Some mb when String.length mb > 8 && String.sub mb 0 8 = "did:key:" ->
         Some mb
-    | Some mb when String.length mb > 0 && (mb.[0] = 'z' || mb.[0] = 'Z') ->
-        Some ("did:key:" ^ mb)
+    | Some mb when String.length mb > 0 && mb.[0] = 'z' -> Some ("did:key:" ^ mb)
     | _ -> None
 
   let is_atproto_key_id (id : string) : bool =

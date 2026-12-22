@@ -17,7 +17,7 @@ labels: ""
 **Command and output**
 Paste the command and the error.
 
-**2.2.0** is the current release (macOS and OCaml 5.4 or later need it). Install with:
+**2.2.1** is the current release (macOS and OCaml 5.4 or later need it). Install with:
 
 ```shell
 opam update

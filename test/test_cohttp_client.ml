@@ -28,6 +28,7 @@ let rec reap pid =
 (* A local server in a child process. Answers one request per element of
    [answers], each a function of the request text. *)
 let with_server answers f =
+  Public_live.skip_unless_local_server ();
   let sock = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
   Unix.bind sock (Unix.ADDR_INET (Unix.inet_addr_loopback, 0));
   Unix.listen sock 8;
@@ -106,6 +107,7 @@ let test_redirects _ =
 
 (* A server that accepts the connection and never answers. *)
 let test_timeout _ =
+  Public_live.skip_unless_local_server ();
   let sock = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
   let before = !Cohttp_client.timeout in
   Fun.protect

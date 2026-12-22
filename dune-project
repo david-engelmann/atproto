@@ -1,6 +1,6 @@
 (lang dune 3.11)
 (name atproto)
-(version 2.2.0)
+(version 2.2.1)
 (generate_opam_files true)
 
 (license MIT)
@@ -39,7 +39,8 @@
   (cohttp
    (>= 5.1.0))
   cohttp-lwt-unix
-  ssl
+  (ssl
+   (>= 0.5.12))
   lwt_ssl
   jose
   (digestif

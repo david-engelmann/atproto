@@ -9,7 +9,7 @@ Typed OCaml client for the [AT Protocol](https://atproto.com).
 
 Resolve identities, read and write repositories, follow the firehose, and call AppView, Ozone, and hosted Bluesky services (chat, video, Jetstream). XRPC, CID/CAR/MST, lexicons, and OAuth/DPoP are in the library.
 
-Install with `opam update && opam install atproto`. The current release is **2.2.0**. If opam still offers an older version, pin the tag: `opam pin add atproto git+https://github.com/david-engelmann/atproto.git#2.2.0`. See [CHANGELOG.md](CHANGELOG.md).
+Install with `opam update && opam install atproto`. The current release is **2.2.1**. If opam still offers an older version, pin the tag: `opam pin add atproto git+https://github.com/david-engelmann/atproto.git#2.2.1`. See [CHANGELOG.md](CHANGELOG.md).
 
 This is a **client**. It does not host a PDS, chat service, video transcoder, Tap, SMS gateway, or push backend. See [Client only](#client-only).
 
@@ -168,6 +168,7 @@ Pushes to `main` deploy odoc with GitHub Actions Pages. Pull requests also uploa
 | Records (other) | `Site`, `Germnetwork` | `site.standard.*` and `com.germnetwork.declaration` builders |
 | HTTP | `Client`, `Http_client`, `App` | Shared XRPC GET/POST; HTTP/2 TLS for public HTTPS |
 | Spaces (experimental) | `Space_xrpc`, `Space_credential`, `Space_mac`, `Space_sync`, `Space_commit`, `Lt_hash`, `At_uri.Space`, `Oauth_scope.Space` | Permissioned data as merged in [atproto#6031](https://github.com/bluesky-social/atproto/pull/6031): spaces XRPC, space credentials, MAC-verified reads, STAR sync, `space:` scopes |
+| TLS | `Tls_client` | Certificate checks for the WebSocket and HTTP/2 clients |
 | Encodings | `Star`, `Structured_field` | DASL STAR archives; RFC 9651 structured fields |
 
 Functions are in [odoc](https://david-engelmann.github.io/atproto/atproto/). What shipped when is in the [CHANGELOG](CHANGELOG.md).

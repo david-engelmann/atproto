@@ -93,6 +93,10 @@ let test_rejects _ =
       "a=1234567890123456";
       "a=1.2345";
       "a=@1659578233";
+      (* Padding in the wrong place, or too much of it. *)
+      "a=:AQ===:";
+      "a=:=AQ==:";
+      "a=:A=Q=:";
     ]
 
 let suite =

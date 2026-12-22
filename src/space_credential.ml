@@ -100,8 +100,9 @@ module Space_credential : sig
     ?now:float ->
     string ->
     t
-  (** {!parse}, then expiry ([clock_skew_sec]), issued-in-the-future for
-      credentials, optional [aud] / [sub] equality, and an ES256 / ES256K
+  (** {!parse}, then expiry (with [clock_skew_sec] to spare, except for
+      client attestations), issued-in-the-future for credentials, [crit] /
+      [nbf] for client attestations, optional [aud] / [sub] equality, and an ES256 / ES256K
       signature by one of [keys] (did:key). *)
 
   val sign_delegation :
@@ -264,9 +265,27 @@ end = struct
       (p : payload) =
     Int64.compare (Int64.sub (Int64.of_float now) leeway) p.exp >= 0
 
+  (* A name given twice means one thing to a reader that keeps the first
+     and another to one that keeps the last, so refuse it. *)
+  let rec has_duplicate_names = function
+    | `Assoc fields ->
+        let names = List.sort String.compare (List.map fst fields) in
+        let rec twice = function
+          | a :: (b :: _ as rest) -> String.equal a b || twice rest
+          | _ -> false
+        in
+        twice names || List.exists (fun (_, v) -> has_duplicate_names v) fields
+    | `List items -> List.exists has_duplicate_names items
+    | _ -> false
+
   let decode_json_part label b64 =
-    try Yojson.Safe.from_string (Base64url.decode b64)
-    with _ -> fail ("could not parse token " ^ label)
+    let json =
+      try Yojson.Safe.from_string (Base64url.decode b64)
+      with _ -> fail ("could not parse token " ^ label)
+    in
+    if has_duplicate_names json then
+      fail (Printf.sprintf "token %s has the same name twice" label);
+    json
 
   let parse ~kind jwt : t =
     let header_b64, payload_b64, _ =
@@ -348,14 +367,48 @@ end = struct
   let parse_credential = parse ~kind:`Credential
   let parse_attestation = parse ~kind:`Client_attestation
 
+  (* What upstream leaves to [jose] for an attestation: no [crit]
+     extensions, [iat] and [nbf] are numbers, and [nbf] has passed. *)
+  let check_attestation ~now jwt =
+    let header_b64, payload_b64, _ = Oauth.split_jwt jwt in
+    let header = decode_json_part "header" header_b64 in
+    let payload = decode_json_part "payload" payload_b64 in
+    if Yojson.Safe.Util.member "crit" header <> `Null then
+      fail "client attestation uses an unsupported extension";
+    let time field =
+      match payload with
+      | `Assoc fields -> (
+          match List.assoc_opt field fields with
+          | None -> None
+          | Some (`Int n) -> Some (float_of_int n)
+          | Some (`Intlit s) -> float_of_string_opt s
+          | Some (`Float f) -> Some f
+          | Some _ ->
+              fail
+                (Printf.sprintf "client attestation %S must be a number" field))
+      | _ -> None
+    in
+    ignore (time "iat");
+    match time "nbf" with
+    | Some nbf when nbf > Float.of_int (int_of_float now) ->
+        fail "client attestation is not valid yet"
+    | _ -> ()
+
   let verify ~kind ~keys ?aud ?sub ?(now = Unix.gettimeofday ()) jwt =
     let token = parse ~kind jwt in
     let now_i = Int64.of_float now in
+    (* Upstream allows no clock skew for attestations. *)
+    let leeway =
+      if kind = `Client_attestation then (
+        check_attestation ~now jwt;
+        0L)
+      else clock_skew_sec
+    in
     if
       kind = `Credential
       && Int64.compare token.payload.iat (Int64.add now_i clock_skew_sec) > 0
     then fail "space credential issued in the future";
-    if is_expired ~now token.payload then fail "token expired";
+    if is_expired ~now ~leeway token.payload then fail "token expired";
     (match aud with
     | Some a when token.payload.aud <> Some a ->
         fail "token audience does not match this service"

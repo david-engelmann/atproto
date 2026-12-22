@@ -3,16 +3,66 @@
 All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Current package version is **2.2.0** (`dune-project` / `atproto.opam`),
-tagged [`2.2.0`](https://github.com/david-engelmann/atproto/releases/tag/2.2.0).
-On opam, 2.2.0 follows **2.1.0** and **1.0.2**; **2.0.0** was tagged but
-never published there, and 2.1.0 contains it.
+Current package version is **2.2.1** (`dune-project` / `atproto.opam`),
+tagged [`2.2.1`](https://github.com/david-engelmann/atproto/releases/tag/2.2.1).
+On opam, 2.2.1 follows **2.1.0** and **1.0.2**. **2.0.0** and **2.2.0**
+were tagged but never published there; 2.1.0 and 2.2.1 contain them.
 
 This file is the human-readable release history. PR numbers are
 included sparingly so a change can be traced; they are not a
 substitute for `git log`.
 
 ## [Unreleased]
+
+## [2.2.1] - 2026-12-22
+
+Fixes found by running the library against two PDS implementations, the
+official one and [diamondback](https://github.com/haileyok/diamondback),
+and against diamondback's Spaces test vectors.
+
+### Security
+
+- `wss://` streams (firehose, Jetstream, labels) and the HTTP/2 client
+  (`Http_client`, `Client.get_json_h2`, `Client.post_json_h2`) check the
+  server's TLS certificate. They accepted any, and `~tls_verify:true` did
+  nothing, so someone on the network path could pose as the server and
+  read an access token sent with the `_h2` functions. Other XRPC and OAuth
+  requests go through Cohttp, which checks. A refused certificate raises
+  `Tls_client.Certificate_error`. For a private certificate authority set
+  `SSL_CERT_FILE`, or pass `~tls_verify:false` to `Websocket.connect`.
+
+### Fixed
+
+- OAuth requests to a PDS recover when the DPoP nonce goes stale. A PDS
+  answers 401 with a new nonce, and the retry only looked for 400, so the
+  call failed.
+- `Repo.create_record`, `put_record`, `apply_writes` and their variants
+  can write records of your own lexicons. They always sent
+  `validate: true`, which a PDS refuses for a lexicon it doesn't know.
+  Now the server checks the lexicons it knows and accepts the rest; pass
+  `~validate:true` for the old behavior.
+- The firehose, Jetstream and label streams keep going when a signal
+  arrives while they wait. One that a program handles, such as `SIGCHLD`
+  under Lwt, used to end the stream with an SSL read error.
+- Closing a `wss://` connection closes its socket. Each reconnect used to
+  leave one open.
+- `Http_client` tries a host's other addresses when the first can't be
+  reached.
+- `Repo_sync.is_preorder` is right for a repo with two equal records. Their
+  block comes once in the archive, and it counted that as out of order.
+- `Dag_cbor` refuses text that isn't valid UTF-8 and tags other than 42.
+- `Did_key` no longer accepts a key that starts with a capital `Z`.
+- Structured fields refuse misplaced base64 padding.
+- Spaces (experimental): tokens that give the same name twice and key
+  shares not in compressed form are refused. Client attestations get the
+  checks upstream makes: `crit`, `nbf`, the type of `iat`, and expiry
+  without clock skew.
+
+### Changed
+
+- The tests pass where a local server can't run: on Windows, and in
+  opam's macOS sandbox.
+- The package isn't offered on Cygwin, where `zstd` doesn't build.
 
 ## [2.2.0] - 2026-12-22
 

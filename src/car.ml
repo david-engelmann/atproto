@@ -88,7 +88,8 @@ module Car = struct
       cids
 
   (* True when [actual] visits every CID in [expected] in that order. Extra
-     unlinked blocks and later duplicates are tolerated (CARv1 / repo spec). *)
+     unlinked blocks and later duplicates are tolerated (CARv1 / repo spec).
+     [expected] can name a CID twice too: equal records share a block. *)
   let follows_order ~(expected : Cid.t list) (actual : Cid.t list) : bool =
     let rec loop exp act =
       match (exp, act) with
@@ -96,7 +97,7 @@ module Car = struct
       | _ :: _, [] -> false
       | e :: er, a :: ar -> if Cid.equal e a then loop er ar else loop exp ar
     in
-    loop expected (first_occurrences actual)
+    loop (first_occurrences expected) (first_occurrences actual)
 
   let reorder ~(expected : Cid.t list) (car : t) : t =
     let by_cid = Hashtbl.create (List.length car.blocks) in

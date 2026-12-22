@@ -9,6 +9,21 @@ let skip_unless_public () =
     (not Auth.public_live_enabled)
     "ATP_PUBLIC not set; public network hop skipped"
 
+(** Skips where a test can't run a server of its own: Windows has no
+    [fork], and opam's macOS sandbox refuses to open a port. *)
+let skip_unless_local_server () =
+  skip_if Sys.win32 "no fork on Windows; local server skipped";
+  let sock = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
+  let refused =
+    Fun.protect
+      ~finally:(fun () -> Unix.close sock)
+      (fun () ->
+        match Unix.bind sock (Unix.ADDR_INET (Unix.inet_addr_loopback, 0)) with
+        | () -> false
+        | exception Unix.Unix_error ((Unix.EPERM | Unix.EACCES), _, _) -> true)
+  in
+  skip_if refused "opening a port is not permitted; local server skipped"
+
 (** Handler for a public hop's exceptions. Skips when the network or the
     host is the likely cause (timeouts, connection errors, auth policy,
     rate limits, 5xx). Re-raises what points at this library: a failed

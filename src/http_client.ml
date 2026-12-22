@@ -1,6 +1,7 @@
 open Http_method
 open Request
 open Response
+open Tls_client
 open Lwt.Infix
 
 (** HTTP/2 TLS client. Useful as an XRPC transport that keeps status
@@ -119,12 +120,14 @@ module Http_client = struct
     Lwt.catch (fun () -> Lwt_unix.close socket) (fun _ -> Lwt.return_unit)
 
   let ssl_connect ~host socket =
-    let ctx = Ssl.create_context Ssl.TLSv1_2 Ssl.Client_context in
+    let ctx = Tls_client.context ~verify:true () in
     Ssl.set_context_alpn_protos ctx [ "h2" ];
     let uninit = Lwt_ssl.embed_uninitialized_socket socket ctx in
     let ssl = Lwt_ssl.ssl_socket_of_uninitialized_socket uninit in
-    Ssl.set_client_SNI_hostname ssl host;
-    Lwt_ssl.ssl_perform_handshake uninit
+    Tls_client.expect_host ~verify:true ssl host;
+    Lwt.catch
+      (fun () -> Lwt_ssl.ssl_perform_handshake uninit)
+      (fun exn -> Lwt.fail (Tls_client.handshake_error ssl host exn))
 
   let exchange ~host ~port (req : Request.request) parsed socket :
       Response.response Lwt.t =
@@ -174,17 +177,25 @@ module Http_client = struct
   let perform (req : Request.request) : Response.response Lwt.t =
     let parsed = parse_url req.url in
     get_addr_info parsed.host parsed.port >>= fun addrs ->
-    match addrs with
-    | [] -> Lwt.fail (Error ("DNS lookup failed for " ^ parsed.host))
-    | addr_info :: _ ->
-        let socket =
-          Lwt_unix.socket addr_info.Unix.ai_family Unix.SOCK_STREAM 0
-        in
-        Lwt.finalize
-          (fun () ->
-            Lwt_unix.connect socket addr_info.Unix.ai_addr >>= fun () ->
-            exchange ~host:parsed.host ~port:parsed.port req parsed socket)
-          (fun () -> close_socket socket)
+    (* A name can have several addresses, and the first may be out of reach
+       (IPv6 on a network without it). *)
+    let rec connect = function
+      | [] -> Lwt.fail (Error ("DNS lookup failed for " ^ parsed.host))
+      | (addr : Unix.addr_info) :: rest ->
+          let socket = Lwt_unix.socket addr.ai_family Unix.SOCK_STREAM 0 in
+          Lwt.catch
+            (fun () ->
+              Lwt_unix.connect socket addr.ai_addr >|= fun () -> socket)
+            (fun exn ->
+              close_socket socket >>= fun () ->
+              match (exn, rest) with
+              | Unix.Unix_error _, _ :: _ -> connect rest
+              | _ -> Lwt.fail exn)
+    in
+    connect addrs >>= fun socket ->
+    Lwt.finalize
+      (fun () -> exchange ~host:parsed.host ~port:parsed.port req parsed socket)
+      (fun () -> close_socket socket)
 
   (** Send [req] over HTTP/2 TLS (HTTPS + ALPN [h2]). *)
   let request ?(timeout = default_timeout) (req : Request.request) :
